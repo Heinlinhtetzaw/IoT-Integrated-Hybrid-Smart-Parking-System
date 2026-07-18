@@ -3,22 +3,42 @@ import json
 import os
 import sys
 
-# Video path fromm control panel
-if len(sys.argv) < 2:
-    print("Please provide video path.")
-    exit()
-VIDEO_PATH = sys.argv[1]
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 JSON_PATH = os.path.join(BASE_DIR, "parking_slots.json")
+CAMERA_INDEX = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+CAMERA_BACKENDS = [
+    ("DirectShow", cv2.CAP_DSHOW),
+    ("MSMF", cv2.CAP_MSMF),
+    ("Default", cv2.CAP_ANY),
+]
 
-cap = cv2.VideoCapture(VIDEO_PATH)
-if not cap.isOpened():
-    print("Cannot open video")
-    exit()
 
-ret, frame = cap.read()
-if not ret:
-    print("Cannot read frame")
+def open_camera():
+    for backend_name, backend in CAMERA_BACKENDS:
+        camera = cv2.VideoCapture(CAMERA_INDEX, backend)
+
+        if not camera.isOpened():
+            camera.release()
+            continue
+
+        camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+
+        for _ in range(10):
+            ret, frame = camera.read()
+            if ret and frame is not None:
+                print(f"Webcam started on index {CAMERA_INDEX} using {backend_name}.")
+                return camera, frame
+
+        camera.release()
+
+    print(f"Cannot open webcam index {CAMERA_INDEX}. Try CAMERA_INDEX = 0, 1, or 2.")
+    return None, None
+
+
+# Camera source from control panel
+cap, frame = open_camera()
+if cap is None:
     exit()
 
 image = frame.copy()
@@ -86,3 +106,4 @@ while True:
         break
 
 cv2.destroyAllWindows()
+cap.release()

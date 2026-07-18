@@ -5,7 +5,6 @@ import numpy as np
 import sys
 import subprocess
 from tkinter import Tk, simpledialog
-from tkinter.filedialog import askopenfilename
 
 
 # Default Configuration
@@ -14,8 +13,13 @@ DEFAULT_THRESHOLD = 650
 THRESHOLD_PIXEL = DEFAULT_THRESHOLD
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 JSON_PATH = os.path.join(BASE_DIR, "parking_slots.json")
+CAMERA_INDEX = 1
+CAMERA_BACKENDS = [
+    ("DirectShow", cv2.CAP_DSHOW),
+    ("MSMF", cv2.CAP_MSMF),
+    ("Default", cv2.CAP_ANY),
+]
 
-VIDEO_PATH = None
 cap = None
 parking_slots = []
 
@@ -41,35 +45,58 @@ def load_slots():
         parking_slots.clear()
 
 
-# Select Video
+def open_camera():
+    for backend_name, backend in CAMERA_BACKENDS:
+        camera = cv2.VideoCapture(CAMERA_INDEX, backend)
 
-def select_video():
-    global VIDEO_PATH, cap
+        if not camera.isOpened():
+            camera.release()
+            continue
 
-    Tk().withdraw()
-    path = askopenfilename(filetypes=[("Video files", "*.mp4 *.avi")])
+        camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
-    if path:
-        VIDEO_PATH = os.path.abspath(path)
-        cap = cv2.VideoCapture(VIDEO_PATH)
-        print("Video Loaded:", VIDEO_PATH)
+        for _ in range(10):
+            ret, frame = camera.read()
+            if ret and frame is not None:
+                print(f"Webcam started on index {CAMERA_INDEX} using {backend_name}.")
+                return camera
+
+        camera.release()
+
+    print(f"Cannot open webcam index {CAMERA_INDEX}. Try CAMERA_INDEX = 0, 1, or 2.")
+    return None
+
+
+# Start Webcam
+
+def start_camera():
+    global cap
+
+    if cap is not None:
+        cap.release()
+
+    cap = open_camera()
 
 
 # Open Slot Selector(Json)
 
 def open_slot_selector():
-    if VIDEO_PATH is None:
-        print("Please load video first.")
-        return
+    global cap
 
     script_path = os.path.join(os.path.dirname(__file__), "slots_selection_section.py")
 
+    if cap is not None:
+        cap.release()
+        cap = None
+
     try:
-        subprocess.run([sys.executable, script_path, VIDEO_PATH], check=True)
+        subprocess.run([sys.executable, script_path, str(CAMERA_INDEX)], check=True)
     except subprocess.CalledProcessError as e:
         print("Error running slot selector:", e)
 
     load_slots()
+    start_camera()
 
 
 # Input exact threshold
@@ -96,7 +123,7 @@ def control_mouse(event, x, y, flags, param):
     if event == cv2.EVENT_LBUTTONDOWN:
 
         if 20 < x < 200 and 20 < y < 60:
-            select_video()
+            start_camera()
 
         if 220 < x < 420 and 20 < y < 60:
             open_slot_selector()
@@ -138,8 +165,10 @@ while True:
 
         ret, frame = cap.read()
 
-        if not ret:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        if not ret or frame is None:
+            print("Cannot read webcam frame.")
+            cap.release()
+            cap = None
             continue
 
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -219,7 +248,7 @@ while True:
 
     # Buttons
     cv2.rectangle(control_ui, (20, 20), (200, 60), (255, 255, 255), 2)
-    cv2.putText(control_ui, "Load Video", (50, 50),
+    cv2.putText(control_ui, "Start Camera", (40, 50),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
     cv2.rectangle(control_ui, (220, 20), (420, 60), (255, 255, 255), 2)
@@ -288,3 +317,6 @@ while True:
         break
 
 cv2.destroyAllWindows()
+
+if cap is not None:
+    cap.release()
