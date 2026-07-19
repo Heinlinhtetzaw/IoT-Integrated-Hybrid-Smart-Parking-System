@@ -22,7 +22,7 @@ CAMERA_BACKENDS = [
 MODE_TRADITIONAL = "Traditional"
 MODE_AI = "AI-Powered"
 VEHICLE_LABELS = {"car", "truck", "bus", "motorcycle", "vehicle"}
-MIN_OVERLAP_RATIO = 0.15
+MIN_YOLO_CONFIDENCE = 0.25
 
 cap = None
 parking_slots = []
@@ -125,24 +125,17 @@ def slot_id(slot, index):
     return slot.get("id", f"P{index + 1}")
 
 
-def rect_overlap_ratio(vehicle_box, slot):
-    x1, y1, x2, y2 = vehicle_box
-    slot_x1 = slot["x"]
-    slot_y1 = slot["y"]
-    slot_x2 = slot_x1 + slot["w"]
-    slot_y2 = slot_y1 + slot["h"]
+def clipped_slot_rect(slot, frame_shape):
+    frame_height, frame_width = frame_shape[:2]
+    x1 = max(0, int(slot["x"]))
+    y1 = max(0, int(slot["y"]))
+    x2 = min(frame_width, int(slot["x"] + slot["w"]))
+    y2 = min(frame_height, int(slot["y"] + slot["h"]))
 
-    overlap_x1 = max(x1, slot_x1)
-    overlap_y1 = max(y1, slot_y1)
-    overlap_x2 = min(x2, slot_x2)
-    overlap_y2 = min(y2, slot_y2)
+    if x2 <= x1 or y2 <= y1:
+        return None
 
-    overlap_width = max(0, overlap_x2 - overlap_x1)
-    overlap_height = max(0, overlap_y2 - overlap_y1)
-    overlap_area = overlap_width * overlap_height
-    slot_area = max(1, slot["w"] * slot["h"])
-
-    return overlap_area / slot_area
+    return x1, y1, x2, y2
 
 
 class TraditionalDetectionEngine:
@@ -215,41 +208,64 @@ class YOLODetectionEngine:
                 "label": "AI offline",
             } for index, slot in enumerate(slots)]
 
-        detections = self.model(frame, verbose=False)[0]
-        names = detections.names
-
-        for box in detections.boxes:
-            class_id = int(box.cls[0])
-            label = names[class_id].lower()
-
-            if label not in VEHICLE_LABELS:
-                continue
-
-            x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-            confidence = float(box.conf[0])
-            self.vehicle_boxes.append((int(x1), int(y1), int(x2), int(y2), label, confidence))
-
-        results = []
+        results = [None] * len(slots)
+        slot_crops = []
+        crop_metadata = []
 
         for index, slot in enumerate(slots):
-            best_overlap = 0
+            clipped_rect = clipped_slot_rect(slot, frame.shape)
+
+            if clipped_rect is None:
+                results[index] = {
+                    "slot_id": slot_id(slot, index),
+                    "slot": slot,
+                    "occupied": False,
+                    "score": 0,
+                    "label": "invalid slot",
+                }
+                continue
+
+            x1, y1, x2, y2 = clipped_rect
+            slot_crops.append(frame[y1:y2, x1:x2])
+            crop_metadata.append((index, slot, x1, y1))
+
+        if slot_crops:
+            detections_by_crop = self.model(slot_crops, verbose=False, conf=MIN_YOLO_CONFIDENCE)
+        else:
+            detections_by_crop = []
+
+        for detections, (index, slot, crop_x, crop_y) in zip(detections_by_crop, crop_metadata):
+            names = detections.names
+            best_confidence = 0
             best_label = "empty"
 
-            for x1, y1, x2, y2, label, confidence in self.vehicle_boxes:
-                overlap = rect_overlap_ratio((x1, y1, x2, y2), slot)
+            for box in detections.boxes:
+                class_id = int(box.cls[0])
+                label = names[class_id].lower()
 
-                if overlap > best_overlap:
-                    best_overlap = overlap
+                if label not in VEHICLE_LABELS:
+                    continue
+
+                x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+                confidence = float(box.conf[0])
+                frame_x1 = int(crop_x + x1)
+                frame_y1 = int(crop_y + y1)
+                frame_x2 = int(crop_x + x2)
+                frame_y2 = int(crop_y + y2)
+                self.vehicle_boxes.append((frame_x1, frame_y1, frame_x2, frame_y2, label, confidence))
+
+                if confidence > best_confidence:
+                    best_confidence = confidence
                     best_label = f"{label} {confidence:.2f}"
 
-            occupied = best_overlap >= MIN_OVERLAP_RATIO
-            results.append({
+            occupied = best_confidence >= MIN_YOLO_CONFIDENCE
+            results[index] = {
                 "slot_id": slot_id(slot, index),
                 "slot": slot,
                 "occupied": occupied,
-                "score": best_overlap,
+                "score": best_confidence,
                 "label": best_label if occupied else "empty",
-            })
+            }
 
         return results
 
@@ -477,7 +493,7 @@ def draw_control_panel(traditional_results):
 
     cv2.putText(control_ui, "Traditional: pixel density inside JSON ROI", (20, 360),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.55, (220, 220, 220), 1)
-    cv2.putText(control_ui, "AI-Powered: YOLO vehicle overlap with JSON ROI", (20, 395),
+    cv2.putText(control_ui, "AI-Powered: YOLO inside each JSON ROI crop", (20, 395),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.55, (220, 220, 220), 1)
     cv2.putText(control_ui, "Click Mode or press M to compare engines", (20, 430),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
