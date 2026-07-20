@@ -1,0 +1,382 @@
+import math
+
+import cv2
+import numpy as np
+
+try:
+    from .detection import clipped_slot_rect, slot_id, summarize_results
+except ImportError:
+    from detection import clipped_slot_rect, slot_id, summarize_results
+
+
+ACTION_START = "start_camera"
+ACTION_SELECT = "select_slots"
+ACTION_MODE = "switch_mode"
+ACTION_THRESHOLD = "input_threshold"
+ACTION_THRESHOLD_DOWN = "threshold_down"
+ACTION_THRESHOLD_UP = "threshold_up"
+
+BG = (12, 13, 14)
+SURFACE = (29, 30, 31)
+LINE = (205, 210, 214)
+TEXT = (242, 242, 242)
+MUTED = (160, 166, 170)
+GREEN = (86, 218, 146)
+RED = (82, 87, 235)
+AMBER = (84, 196, 241)
+CYAN = (218, 205, 82)
+
+
+def _rounded_rect(image, top_left, bottom_right, color, radius=18):
+    x1, y1 = top_left
+    x2, y2 = bottom_right
+    radius = min(radius, (x2 - x1) // 2, (y2 - y1) // 2)
+    cv2.rectangle(image, (x1 + radius, y1), (x2 - radius, y2), color, -1)
+    cv2.rectangle(image, (x1, y1 + radius), (x2, y2 - radius), color, -1)
+    for center in (
+        (x1 + radius, y1 + radius),
+        (x2 - radius, y1 + radius),
+        (x1 + radius, y2 - radius),
+        (x2 - radius, y2 - radius),
+    ):
+        cv2.circle(image, center, radius, color, -1, cv2.LINE_AA)
+
+
+def _put_text(image, text, position, scale=0.46, color=TEXT, thickness=1):
+    cv2.putText(
+        image,
+        str(text),
+        position,
+        cv2.FONT_HERSHEY_SIMPLEX,
+        scale,
+        color,
+        thickness,
+        cv2.LINE_AA,
+    )
+
+
+def _truncate(text, limit):
+    text = str(text)
+    return text if len(text) <= limit else text[:max(0, limit - 3)] + "..."
+
+
+def annotate_frame(frame, results, analytics, vehicle_boxes=()):
+    annotated = frame.copy()
+    for result in results:
+        clipped = clipped_slot_rect(result["slot"], annotated.shape)
+        if clipped is None:
+            continue
+        x1, y1, x2, y2 = clipped
+        color = RED if result["occupied"] else GREEN
+        if result.get("stabilizing"):
+            color = AMBER
+        cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
+        if result.get("stabilizing"):
+            status_label = "Checking..."
+        else:
+            status_label = "Occupied" if result["occupied"] else "Available"
+        label = f"{result['slot_id']}  {status_label}"
+        label_y = y1 - 8 if y1 > 24 else y1 + 18
+        _put_text(annotated, label, (x1 + 2, label_y), 0.48, color, 1)
+        _put_text(
+            annotated,
+            analytics.duration_label(result["slot_id"]),
+            (x1 + 4, max(y1 + 32, y2 - 7)),
+            0.46,
+            TEXT,
+            1,
+        )
+
+    for x1, y1, x2, y2, label, confidence in vehicle_boxes:
+        cv2.rectangle(annotated, (x1, y1), (x2, y2), CYAN, 2)
+        _put_text(annotated, f"{label} {confidence:.2f}", (x1, max(18, y1 - 7)), 0.45, CYAN)
+    return annotated
+
+
+class DashboardRenderer:
+    def __init__(self, width=1100, height=700):
+        self.width = max(900, int(width))
+        self.height = max(620, int(height))
+        self.buttons = {}
+        self.event_scroll_offset = 0
+        self.event_scrollbar_rect = None
+        self.event_scrollbar_thumb = None
+        self.event_count = 0
+        self.visible_event_rows = 3
+        self.visible_events = []
+        self._last_event_token = None
+
+    def render(
+        self,
+        frame,
+        results,
+        slots,
+        analytics,
+        active_mode,
+        threshold,
+        fps,
+        source_label,
+        camera_running,
+        camera_error="",
+        yolo_available=False,
+        traditional_summary=(0, 0, 0),
+        vehicle_boxes=(),
+    ):
+        canvas = np.full((self.height, self.width, 3), BG, dtype=np.uint8)
+        margin = 16
+        _rounded_rect(canvas, (margin, margin), (self.width - margin, self.height - margin), SURFACE, 24)
+
+        header_bottom = 76
+        preview_bottom = int(self.height * 0.57)
+        details_bottom = int(self.height * 0.83)
+        stats_right = int(self.width * 0.25)
+        controls_right = int(self.width * 0.53)
+        content_left = margin + 18
+        content_right = self.width - margin - 18
+
+        self._draw_header(canvas, active_mode, source_label, camera_running, content_left, content_right)
+        cv2.line(canvas, (content_left, header_bottom), (content_right, header_bottom), LINE, 1)
+        self._draw_preview(
+            canvas,
+            frame,
+            results,
+            analytics,
+            vehicle_boxes,
+            (content_left, header_bottom + 1, content_right, preview_bottom),
+            camera_error,
+        )
+        cv2.line(canvas, (content_left, preview_bottom), (content_right, preview_bottom), LINE, 1)
+        cv2.line(canvas, (stats_right, preview_bottom), (stats_right, details_bottom), LINE, 1)
+        cv2.line(canvas, (controls_right, preview_bottom), (controls_right, details_bottom), LINE, 1)
+
+        self._draw_statistics(canvas, results, content_left, preview_bottom, stats_right)
+        self._draw_controls(
+            canvas,
+            active_mode,
+            threshold,
+            yolo_available,
+            traditional_summary,
+            stats_right,
+            controls_right,
+            preview_bottom,
+            details_bottom,
+        )
+        self._draw_heat_map(
+            canvas,
+            slots,
+            results,
+            analytics,
+            controls_right,
+            content_right,
+            preview_bottom,
+            details_bottom,
+        )
+
+        cv2.line(canvas, (content_left, details_bottom), (content_right, details_bottom), LINE, 1)
+        self._draw_footer(canvas, analytics.events, fps, content_left, content_right, details_bottom)
+        return canvas
+
+    def hit_test(self, x, y):
+        for action, (x1, y1, x2, y2) in self.buttons.items():
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                return action
+        return None
+
+    def scroll_events(self, steps):
+        maximum = max(0, self.event_count - self.visible_event_rows)
+        self.event_scroll_offset = min(maximum, max(0, self.event_scroll_offset + int(steps)))
+
+    def click_event_scrollbar(self, x, y):
+        if self.event_scrollbar_rect is None:
+            return False
+        x1, y1, x2, y2 = self.event_scrollbar_rect
+        if not (x1 <= x <= x2 and y1 <= y <= y2):
+            return False
+
+        maximum = max(0, self.event_count - self.visible_event_rows)
+        if maximum == 0:
+            self.event_scroll_offset = 0
+            return True
+        ratio = (y - y1) / max(1, y2 - y1)
+        self.event_scroll_offset = min(maximum, max(0, round(ratio * maximum)))
+        return True
+
+    def _draw_header(self, canvas, active_mode, source_label, camera_running, left, right):
+        _put_text(canvas, "HYBRID SMART PARKING MANAGEMENT SYSTEM", (left + 10, 49), 0.58, TEXT, 1)
+        status_color = GREEN if camera_running else MUTED
+        cv2.circle(canvas, (right - 303, 44), 5, status_color, -1, cv2.LINE_AA)
+        _put_text(canvas, _truncate(source_label, 14), (right - 288, 49), 0.44, MUTED, 1)
+        _put_text(canvas, f"ENGINE: {active_mode.upper()}", (right - 155, 49), 0.45, AMBER, 1)
+
+    def _draw_preview(self, canvas, frame, results, analytics, vehicle_boxes, area, camera_error):
+        x1, y1, x2, y2 = area
+        if frame is None:
+            message = camera_error or "CAMERA STOPPED"
+            size = cv2.getTextSize(message, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 1)[0]
+            _put_text(
+                canvas,
+                _truncate(message, 70),
+                ((x1 + x2 - size[0]) // 2, (y1 + y2) // 2),
+                0.62,
+                MUTED,
+                1,
+            )
+            return
+
+        annotated = annotate_frame(frame, results, analytics, vehicle_boxes)
+        preview_x1 = x1 + 1
+        preview_y1 = y1 + 1
+        available_width = x2 - preview_x1
+        available_height = y2 - preview_y1
+        scale = min(available_width / annotated.shape[1], available_height / annotated.shape[0])
+        target_width = min(available_width, max(1, round(annotated.shape[1] * scale)))
+        target_height = min(available_height, max(1, round(annotated.shape[0] * scale)))
+        interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+        resized = cv2.resize(annotated, (target_width, target_height), interpolation=interpolation)
+        target_x = preview_x1 + (available_width - target_width) // 2
+        target_y = preview_y1 + (available_height - target_height) // 2
+        canvas[target_y:target_y + target_height, target_x:target_x + target_width] = resized
+
+    def _draw_statistics(self, canvas, results, left, top, right):
+        available, occupied, percent = summarize_results(results)
+        _put_text(canvas, "STATISTICS", (left + 12, top + 27), 0.47, TEXT, 1)
+        rows = (
+            ("Total", len(results), TEXT),
+            ("Available", available, GREEN),
+            ("Occupied", occupied, RED),
+            ("Occupancy", f"{percent}%", AMBER),
+        )
+        for index, (label, value, color) in enumerate(rows):
+            y = top + 61 + index * 29
+            _put_text(canvas, label, (left + 12, y), 0.45, MUTED, 1)
+            value_text = str(value)
+            value_width = cv2.getTextSize(value_text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
+            _put_text(canvas, value_text, (right - 14 - value_width, y), 0.5, color, 1)
+
+    def _draw_controls(
+        self,
+        canvas,
+        active_mode,
+        threshold,
+        yolo_available,
+        traditional_summary,
+        left,
+        right,
+        top,
+        bottom,
+    ):
+        _put_text(canvas, "CONTROLS", (left + 12, top + 27), 0.47, TEXT, 1)
+        self.buttons = {}
+        gap = 8
+        button_top = top + 41
+        half = (right - left - 36 - gap) // 2
+        self._button(canvas, ACTION_START, "START CAMERA", (left + 12, button_top, left + 12 + half, button_top + 30))
+        self._button(
+            canvas,
+            ACTION_SELECT,
+            "SELECT SLOTS",
+            (left + 20 + half, button_top, right - 12, button_top + 30),
+        )
+        self._button(canvas, ACTION_MODE, f"SWITCH TO {'AI' if active_mode == 'Traditional' else 'TRADITIONAL'}", (left + 12, button_top + 38, right - 12, button_top + 68), AMBER)
+
+        threshold_top = button_top + 78
+        _put_text(canvas, "Threshold", (left + 12, threshold_top + 20), 0.42, MUTED, 1)
+        self._button(canvas, ACTION_THRESHOLD_DOWN, "-", (right - 137, threshold_top, right - 104, threshold_top + 29))
+        self._button(canvas, ACTION_THRESHOLD, str(threshold), (right - 98, threshold_top, right - 51, threshold_top + 29), CYAN)
+        self._button(canvas, ACTION_THRESHOLD_UP, "+", (right - 45, threshold_top, right - 12, threshold_top + 29))
+
+        available_max, occupied_min, suggested = traditional_summary
+        yolo_text = "YOLO READY" if yolo_available else "YOLO OFFLINE"
+        yolo_color = GREEN if yolo_available else RED
+        _put_text(canvas, yolo_text, (left + 12, min(bottom - 15, threshold_top + 57)), 0.39, yolo_color, 1)
+        _put_text(
+            canvas,
+            f"PIXELS {available_max} / {occupied_min}   SUGGESTED {suggested}",
+            (left + 12, min(bottom - 2, threshold_top + 78)),
+            0.34,
+            MUTED,
+            1,
+        )
+
+    def _button(self, canvas, action, label, rect, color=LINE):
+        x1, y1, x2, y2 = rect
+        self.buttons[action] = rect
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 1, cv2.LINE_AA)
+        scale = 0.37 if len(label) > 13 else 0.4
+        text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)[0]
+        text_x = x1 + max(4, (x2 - x1 - text_size[0]) // 2)
+        text_y = y1 + (y2 - y1 + text_size[1]) // 2
+        _put_text(canvas, label, (text_x, text_y), scale, color, 1)
+
+    def _draw_heat_map(self, canvas, slots, results, analytics, left, right, top, bottom):
+        _put_text(canvas, "USAGE HEAT MAP", (left + 12, top + 27), 0.47, TEXT, 1)
+        if not slots:
+            _put_text(canvas, "No parking slots selected", (left + 12, top + 62), 0.44, MUTED, 1)
+            return
+
+        status_by_id = {result["slot_id"]: result["occupied"] for result in results}
+        max_rows = max(1, min(5, (bottom - top - 52) // 27))
+        columns = max(1, math.ceil(len(slots) / max_rows))
+        cell_width = max(62, (right - left - 20) // columns)
+
+        for index, slot in enumerate(slots):
+            column = index // max_rows
+            row = index % max_rows
+            if left + 12 + column * cell_width >= right - 35:
+                break
+            current_id = slot_id(slot, index)
+            x = left + 18 + column * cell_width
+            y = top + 59 + row * 27
+            ratio = analytics.heat_ratio(current_id)
+            color = RED if ratio >= 0.67 else AMBER if ratio >= 0.34 else GREEN
+            if analytics.usage_counts.get(current_id, 0) == 0:
+                color = (85, 92, 96)
+            cv2.circle(canvas, (x, y - 4), 6, color, -1, cv2.LINE_AA)
+            text_color = RED if status_by_id.get(current_id, False) else TEXT
+            _put_text(canvas, _truncate(current_id, 7), (x + 12, y), 0.4, text_color, 1)
+
+        legend_y = bottom - 13
+        _put_text(canvas, "LOW", (left + 13, legend_y), 0.32, GREEN, 1)
+        _put_text(canvas, "MED", (left + 57, legend_y), 0.32, AMBER, 1)
+        _put_text(canvas, "HIGH", (left + 105, legend_y), 0.32, RED, 1)
+
+    def _draw_footer(self, canvas, events, fps, left, right, top):
+        _put_text(canvas, "RECENT EVENTS", (left + 12, top + 25), 0.44, TEXT, 1)
+        _put_text(canvas, f"FPS {fps:4.1f}", (right - 74, top + 25), 0.42, CYAN, 1)
+        available_rows = max(1, (self.height - top - 45) // 22)
+        self.visible_event_rows = min(3, available_rows)
+        self.event_count = len(events)
+        latest_event = events[-1] if events else None
+        if latest_event != self._last_event_token:
+            self.event_scroll_offset = 0
+            self._last_event_token = latest_event
+        maximum = max(0, self.event_count - self.visible_event_rows)
+        self.event_scroll_offset = min(self.event_scroll_offset, maximum)
+        newest_first = list(reversed(events))
+        visible = newest_first[
+            self.event_scroll_offset:self.event_scroll_offset + self.visible_event_rows
+        ]
+        self.visible_events = visible
+
+        if not events:
+            _put_text(canvas, "No status changes yet", (left + 12, top + 54), 0.4, MUTED, 1)
+        for index, event in enumerate(visible):
+            _put_text(canvas, _truncate(event, 72), (left + 12, top + 53 + index * 22), 0.39, MUTED, 1)
+
+        track_x1 = right - 10
+        track_y1 = top + 36
+        track_x2 = right - 4
+        track_y2 = self.height - 30
+        self.event_scrollbar_rect = (track_x1 - 5, track_y1, track_x2 + 5, track_y2)
+        cv2.rectangle(canvas, (track_x1, track_y1), (track_x2, track_y2), (65, 69, 72), -1)
+
+        track_height = max(1, track_y2 - track_y1)
+        if self.event_count <= self.visible_event_rows:
+            thumb_height = track_height
+            thumb_y = track_y1
+        else:
+            thumb_height = max(14, int(track_height * self.visible_event_rows / self.event_count))
+            thumb_travel = max(1, track_height - thumb_height)
+            thumb_y = track_y1 + int(thumb_travel * self.event_scroll_offset / maximum)
+        self.event_scrollbar_thumb = (track_x1, thumb_y, track_x2, thumb_y + thumb_height)
+        cv2.rectangle(canvas, (track_x1, thumb_y), (track_x2, thumb_y + thumb_height), LINE, -1)

@@ -1,0 +1,135 @@
+from pathlib import Path
+
+import cv2
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(__file__).resolve().parent / "data"
+DEFAULT_USB_CAMERA_INDEX = 1
+CAMERA_BACKENDS = (
+    ("DirectShow", cv2.CAP_DSHOW),
+    ("MSMF", cv2.CAP_MSMF),
+    ("Default", cv2.CAP_ANY),
+)
+
+
+def parse_source(value):
+    """Return an integer webcam index or a resolved video path."""
+    if isinstance(value, int):
+        return value
+
+    text = str(value).strip()
+    if text.lstrip("+-").isdigit():
+        return int(text)
+
+    path = Path(text).expanduser()
+    if path.is_absolute():
+        return str(path)
+
+    candidates = (Path.cwd() / path, PROJECT_ROOT / path, DATA_DIR / path)
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate.resolve())
+
+    return str((Path.cwd() / path).resolve())
+
+
+class CameraSource:
+    def __init__(self, source=DEFAULT_USB_CAMERA_INDEX, loop_video=True):
+        self.source = parse_source(source)
+        self.loop_video = loop_video
+        self.capture = None
+        self.backend_name = ""
+        self.last_error = ""
+        self._pending_frame = None
+
+    @property
+    def is_webcam(self):
+        return isinstance(self.source, int)
+
+    @property
+    def is_opened(self):
+        return self.capture is not None and self.capture.isOpened()
+
+    @property
+    def label(self):
+        if self.is_webcam:
+            return f"Camera {self.source}"
+        return Path(self.source).name
+
+    def open(self):
+        self.release()
+        self.last_error = ""
+
+        if self.is_webcam:
+            for backend_name, backend in CAMERA_BACKENDS:
+                capture = cv2.VideoCapture(self.source, backend)
+                if not capture.isOpened():
+                    capture.release()
+                    continue
+
+                capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+                capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+                frame = self._read_first_frame(capture)
+                if frame is not None:
+                    self.capture = capture
+                    self.backend_name = backend_name
+                    self._pending_frame = frame
+                    return True
+                capture.release()
+
+            self.last_error = f"Cannot open webcam index {self.source}."
+            return False
+
+        capture = cv2.VideoCapture(self.source)
+        if not capture.isOpened():
+            capture.release()
+            self.last_error = f"Cannot open video file: {self.source}"
+            return False
+
+        ok, frame = capture.read()
+        if not ok or frame is None:
+            capture.release()
+            self.last_error = f"Cannot read video file: {self.source}"
+            return False
+
+        self.capture = capture
+        self.backend_name = "Video file"
+        self._pending_frame = frame
+        return True
+
+    @staticmethod
+    def _read_first_frame(capture):
+        for _ in range(10):
+            ok, frame = capture.read()
+            if ok and frame is not None:
+                return frame
+        return None
+
+    def read(self):
+        if not self.is_opened:
+            return False, None
+
+        if self._pending_frame is not None:
+            frame = self._pending_frame
+            self._pending_frame = None
+            return True, frame
+
+        ok, frame = self.capture.read()
+        if ok and frame is not None:
+            return True, frame
+
+        if not self.is_webcam and self.loop_video:
+            self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = self.capture.read()
+            if ok and frame is not None:
+                return True, frame
+
+        self.last_error = f"Cannot read from {self.label}."
+        return False, None
+
+    def release(self):
+        if self.capture is not None:
+            self.capture.release()
+        self.capture = None
+        self._pending_frame = None

@@ -1,109 +1,165 @@
-import cv2
+import argparse
 import json
-import os
-import sys
+from pathlib import Path
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-JSON_PATH = os.path.join(BASE_DIR, "parking_slots.json")
-CAMERA_INDEX = int(sys.argv[1]) if len(sys.argv) > 1 else 0
-CAMERA_BACKENDS = [
-    ("DirectShow", cv2.CAP_DSHOW),
-    ("MSMF", cv2.CAP_MSMF),
-    ("Default", cv2.CAP_ANY),
-]
+import cv2
 
-
-def open_camera():
-    for backend_name, backend in CAMERA_BACKENDS:
-        camera = cv2.VideoCapture(CAMERA_INDEX, backend)
-
-        if not camera.isOpened():
-            camera.release()
-            continue
-
-        camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-
-        for _ in range(10):
-            ret, frame = camera.read()
-            if ret and frame is not None:
-                print(f"Webcam started on index {CAMERA_INDEX} using {backend_name}.")
-                return camera, frame
-
-        camera.release()
-
-    print(f"Cannot open webcam index {CAMERA_INDEX}. Try CAMERA_INDEX = 0, 1, or 2.")
-    return None, None
+try:
+    from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
+    from .detection import load_slots
+except ImportError:
+    from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
+    from detection import load_slots
 
 
-# Camera source from control panel
-cap, frame = open_camera()
-if cap is None:
-    exit()
+BASE_DIR = Path(__file__).resolve().parent
+JSON_PATH = BASE_DIR / "parking_slots.json"
+WINDOW_NAME = "Select Parking Slots"
 
-image = frame.copy()
-clone = image.copy()
 
-parking_slots = []
-points = []
+class SlotSelector:
+    def __init__(self, source):
+        self.camera = CameraSource(source, loop_video=False)
+        self.base_image = None
+        self.image = None
+        self.slots = load_slots(JSON_PATH)
+        self.points = []
 
-# Mouse callback
-def mouse_click(event, x, y, flags, param):
-    global points, parking_slots, image
+    def open(self):
+        if not self.camera.open():
+            print(self.camera.last_error)
+            return False
+        ok, frame = self.camera.read()
+        if not ok or frame is None:
+            print(self.camera.last_error)
+            return False
+        self.base_image = frame.copy()
+        self.redraw()
+        return True
 
-    if event == cv2.EVENT_LBUTTONDOWN:
-        points.append((x, y))
-        cv2.circle(image, (x, y), 5, (0, 0, 255), -1)
+    def redraw(self):
+        self.image = self.base_image.copy()
+        for slot in self.slots:
+            x, y, w, h = slot["x"], slot["y"], slot["w"], slot["h"]
+            cv2.rectangle(self.image, (x, y), (x + w, y + h), (70, 220, 110), 2)
+            cv2.putText(
+                self.image,
+                slot["id"],
+                (x + 4, y + 19),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                (70, 220, 110),
+                2,
+                cv2.LINE_AA,
+            )
+        for point in self.points:
+            cv2.circle(self.image, point, 5, (0, 190, 255), -1, cv2.LINE_AA)
 
-        if len(points) == 2:
-            x1, y1 = points[0]
-            x2, y2 = points[1]
+    def on_mouse(self, event, x, y, flags, param):
+        if event != cv2.EVENT_LBUTTONDOWN:
+            return
+        self.points.append((x, y))
+        if len(self.points) == 2:
+            self.add_slot(self.points[0], self.points[1])
+            self.points = []
+        self.redraw()
 
-            x_min = min(x1, x2)
-            y_min = min(y1, y2)
-            w = abs(x2 - x1)
-            h = abs(y2 - y1)
+    def add_slot(self, first, second):
+        x1, y1 = first
+        x2, y2 = second
+        x = min(x1, x2)
+        y = min(y1, y2)
+        width = abs(x2 - x1)
+        height = abs(y2 - y1)
+        if width < 4 or height < 4:
+            print("Slot ignored: rectangle is too small.")
+            return
 
-            parking_slots.append({
-                "x": x_min,
-                "y": y_min,
-                "w": w,
-                "h": h
-            })
+        new_slot = {
+            "id": self.next_slot_id(),
+            "x": x,
+            "y": y,
+            "w": width,
+            "h": height,
+        }
+        self.slots.append(new_slot)
+        print(f"Slot added: {new_slot['id']} ({x}, {y}, {width}, {height})")
 
-            cv2.rectangle(image, (x_min, y_min),
-                          (x_min + w, y_min + h),
-                          (0, 255, 0), 2)
-            print(f"Slot Added: {(x_min, y_min, w, h)}")
+    def next_slot_id(self):
+        existing = {slot["id"] for slot in self.slots}
+        number = 1
+        while f"P{number}" in existing:
+            number += 1
+        return f"P{number}"
 
-            points = []
+    def undo(self):
+        if self.points:
+            self.points.pop()
+            print("Last point removed.")
+        elif self.slots:
+            removed = self.slots.pop()
+            print(f"Slot removed: {removed['id']}")
+        else:
+            print("Nothing to undo.")
+        self.redraw()
 
-cv2.namedWindow("Select Parking Slots")
-cv2.setMouseCallback("Select Parking Slots", mouse_click)
+    def reset(self):
+        self.slots = []
+        self.points = []
+        self.redraw()
+        print("All slots cleared. Press S to save the change.")
 
-print("Instructions:")
-print("Click 2 points to create rectangle")
-print("Press 's' to save slots")
-print("Press 'r' to reset")
-print("Press 'q' to quit")
+    def save(self):
+        with JSON_PATH.open("w", encoding="utf-8") as handle:
+            json.dump(self.slots, handle, indent=2)
+            handle.write("\n")
+        print(f"Saved {len(self.slots)} slots to {JSON_PATH}")
 
-while True:
-    cv2.imshow("Select Parking Slots", image)
-    key = cv2.waitKey(1)
+    def run(self):
+        if not self.open():
+            self.camera.release()
+            return 1
 
-    if key == ord('s'):
-        with open(JSON_PATH, "w") as f:
-            json.dump(parking_slots, f)
-        print(f"Slots saved to {JSON_PATH}")
+        cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
+        cv2.setMouseCallback(WINDOW_NAME, self.on_mouse)
+        print("Click two corners to create a parking slot.")
+        print("S: save | U/Backspace: undo | R: reset | Q/Esc: quit")
 
-    elif key == ord('r'):
-        image = clone.copy()
-        parking_slots = []
-        points = []
-        print("Reset done.")
+        try:
+            while True:
+                cv2.imshow(WINDOW_NAME, self.image)
+                key = cv2.waitKey(20) & 0xFF
+                if key in (ord("q"), 27):
+                    break
+                if key == ord("s"):
+                    self.save()
+                elif key in (ord("u"), 8):
+                    self.undo()
+                elif key == ord("r"):
+                    self.reset()
+                if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) < 1:
+                    break
+        finally:
+            self.camera.release()
+            cv2.destroyAllWindows()
+        return 0
 
-    elif key == ord('q'):
-        break
 
-cv2.destroyAllWindows()
-cap.release()
+def build_parser():
+    parser = argparse.ArgumentParser(description="Select parking slot rectangles")
+    parser.add_argument(
+        "source",
+        nargs="?",
+        default=str(DEFAULT_USB_CAMERA_INDEX),
+        help="USB webcam index or video file used as the reference frame (default: 1)",
+    )
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
+    raise SystemExit(SlotSelector(args.source).run())
+
+
+if __name__ == "__main__":
+    main()
