@@ -56,6 +56,8 @@ class CameraSource:
         self.backend_name = ""
         self.last_error = ""
         self._pending_frame = None
+        self._webcam_backends = ()
+        self._backend_index = -1
 
     @property
     def is_webcam(self):
@@ -78,22 +80,11 @@ class CameraSource:
         self.last_error = ""
 
         if self.is_webcam:
-            backends = DROIDCAM_BACKENDS if self.prefer_droidcam_backend else CAMERA_BACKENDS
-            for backend_name, backend in backends:
-                capture = cv2.VideoCapture(self.source, backend)
-                if not capture.isOpened():
-                    capture.release()
-                    continue
-
-                capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-                capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-                frame = self._read_first_frame(capture)
-                if frame is not None:
-                    self.capture = capture
-                    self.backend_name = backend_name
-                    self._pending_frame = frame
-                    return True
-                capture.release()
+            self._webcam_backends = (
+                DROIDCAM_BACKENDS if self.prefer_droidcam_backend else CAMERA_BACKENDS
+            )
+            if self._open_webcam_backend(0):
+                return True
 
             self.last_error = f"Cannot open webcam index {self.source}."
             return False
@@ -115,6 +106,32 @@ class CameraSource:
         self._pending_frame = frame
         return True
 
+    def _open_webcam_backend(self, start_index):
+        """Open the first backend that returns a usable initial camera frame."""
+        if self.capture is not None:
+            self.capture.release()
+        self.capture = None
+        self._pending_frame = None
+
+        for index in range(start_index, len(self._webcam_backends)):
+            backend_name, backend = self._webcam_backends[index]
+            capture = cv2.VideoCapture(self.source, backend)
+            if not capture.isOpened():
+                capture.release()
+                continue
+
+            capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+            capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+            frame = self._read_first_frame(capture)
+            if frame is not None:
+                self.capture = capture
+                self.backend_name = backend_name
+                self._backend_index = index
+                self._pending_frame = frame
+                return True
+            capture.release()
+        return False
+
     @staticmethod
     def _read_first_frame(capture):
         for _ in range(10):
@@ -128,7 +145,8 @@ class CameraSource:
         """Reject empty or nearly uniform frames produced by an invalid camera decode."""
         if frame is None or frame.ndim != 3 or frame.shape[0] < 2 or frame.shape[1] < 2:
             return False
-        return float(np.std(frame)) > 1.0
+        spatial_variation = np.std(frame, axis=(0, 1))
+        return float(np.max(spatial_variation)) > 1.0
 
     def read(self):
         if not self.is_opened:
@@ -140,7 +158,12 @@ class CameraSource:
             return True, frame
 
         ok, frame = self.capture.read()
-        if ok and frame is not None:
+        if ok and (not self.is_webcam or self._is_usable_frame(frame)):
+            return True, frame
+
+        if self.is_webcam and self._open_webcam_backend(self._backend_index + 1):
+            frame = self._pending_frame
+            self._pending_frame = None
             return True, frame
 
         if not self.is_webcam and self.loop_video:
@@ -157,3 +180,4 @@ class CameraSource:
             self.capture.release()
         self.capture = None
         self._pending_frame = None
+        self._backend_index = -1
