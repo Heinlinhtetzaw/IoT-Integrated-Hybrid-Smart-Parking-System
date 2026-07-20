@@ -22,6 +22,20 @@ python main.py --source 0 --autostart
 python main.py --source 1 --autostart
 ```
 
+## DroidCam
+
+DroidCam exposes a phone camera as a Windows virtual webcam, so it uses the same capture path as a USB camera. Start the DroidCam phone and desktop clients first, then use the dedicated option:
+
+```powershell
+# Use the default camera index (1)
+python main.py --droidcam --autostart
+
+# Use DroidCam when Windows/OpenCV assigned it index 2
+python main.py --droidcam 2 --autostart
+```
+
+`--droidcam` cannot be combined with `--source`. It labels the dashboard and events as `DroidCam <index>`; otherwise, the capture, detection, and slot-selection workflow is identical. Recreate the slots after switching from another camera.
+
 Without `--autostart`, open the dashboard first and select **Start Camera**. The dashboard displays the active source as `Camera <index>` and records a `Started Camera <index>` event after a successful connection.
 
 ## How the source is opened

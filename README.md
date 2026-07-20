@@ -69,6 +69,15 @@ Use a video file:
 python main.py --source .\parking-demo.mp4
 ```
 
+Use DroidCam as the live source after starting its phone and desktop clients. The optional index selects DroidCam's virtual-camera index:
+
+```powershell
+python main.py --droidcam --autostart
+python main.py --droidcam 2 --autostart
+```
+
+The dashboard labels this source as `DroidCam <index>`. If the feed is not found, try another index and reselect parking slots after connecting, because the phone camera's resolution and viewing angle may differ.
+
 Optional settings:
 
 ```powershell

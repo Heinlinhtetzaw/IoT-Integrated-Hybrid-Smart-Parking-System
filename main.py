@@ -74,8 +74,9 @@ class SmartParkingApp:
         driver_width=900,
         driver_height=600,
         driver_entry="bottom",
+        source_label=None,
     ):
-        self.camera = CameraSource(source)
+        self.camera = CameraSource(source, display_name=source_label)
         self.threshold = max(0, int(threshold))
         self.active_mode = MODE_TRADITIONAL
         self.slots = load_slots(JSON_PATH)
@@ -314,10 +315,18 @@ class SmartParkingApp:
 
 def build_parser():
     parser = argparse.ArgumentParser(description="Hybrid smart parking admin dashboard")
-    parser.add_argument(
+    source_group = parser.add_mutually_exclusive_group()
+    source_group.add_argument(
         "--source",
         default=str(DEFAULT_USB_CAMERA_INDEX),
         help="USB webcam index or a video file path (default: 1)",
+    )
+    source_group.add_argument(
+        "--droidcam",
+        nargs="?",
+        const=DEFAULT_USB_CAMERA_INDEX,
+        type=int,
+        help="Use DroidCam's virtual webcam; optionally provide its camera index (default: 1)",
     )
     parser.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD)
     parser.add_argument("--smoothing-frames", type=int, default=3)
@@ -347,8 +356,12 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
+    using_droidcam = args.droidcam is not None
+    source = args.droidcam if using_droidcam else args.source
+    source_label = f"DroidCam {args.droidcam}" if using_droidcam else None
     app = SmartParkingApp(
-        source=args.source,
+        source=source,
+        source_label=source_label,
         threshold=args.threshold,
         smoothing_frames=args.smoothing_frames,
         width=args.width,

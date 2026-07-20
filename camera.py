@@ -35,9 +35,10 @@ def parse_source(value):
 
 
 class CameraSource:
-    def __init__(self, source=DEFAULT_USB_CAMERA_INDEX, loop_video=True):
+    def __init__(self, source=DEFAULT_USB_CAMERA_INDEX, loop_video=True, display_name=None):
         self.source = parse_source(source)
         self.loop_video = loop_video
+        self.display_name = display_name
         self.capture = None
         self.backend_name = ""
         self.last_error = ""
@@ -53,6 +54,8 @@ class CameraSource:
 
     @property
     def label(self):
+        if self.display_name:
+            return self.display_name
         if self.is_webcam:
             return f"Camera {self.source}"
         return Path(self.source).name
