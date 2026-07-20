@@ -1,0 +1,34 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+`CVproject/` contains the application. Start in `main.py`; it wires together the camera source, detection engines, analytics, and OpenCV windows. Keep responsibilities separated by module: `camera.py` handles webcam/video input, `detection.py` owns traditional and YOLO logic, `analytics.py` tracks stable occupancy and events, and `dashboard.py` and `driver_display.py` render UI. `slots_selection_section.py` is the standalone parking-region authoring tool. Store slot rectangles in `CVproject/parking_slots.json` and small local media under `CVproject/data/`. The root `yolov8n.pt` model is required for AI detection.
+
+## Documentation & Architecture Decisions
+
+Read `docs/` before making changes that depend on project conventions or design context. Record significant, durable technical decisions in `docs/adr/` using a numbered, descriptive filename such as `0001-use-yolo-for-vehicle-detection.md`. ADRs should state the context, decision, consequences, and status; do not rewrite an accepted decision—create a superseding ADR instead.
+
+## Build, Test, and Development Commands
+
+Use Python 3.9+ and install the runtime dependencies:
+
+```powershell
+python -m pip install opencv-python numpy ultralytics
+python CVproject\main.py
+python CVproject\main.py --source .\parking-demo.mp4 --autostart
+python CVproject\slots_selection_section.py
+```
+
+The first command installs dependencies. The second opens the dashboard using the default USB camera index; the third is the preferred repeatable smoke test with a local video; the last lets you create or adjust slot regions. There is no committed build system or automated test command.
+
+## Coding Style & Naming Conventions
+
+Follow the existing Python style: four-space indentation, `snake_case` for functions, variables, and modules, `PascalCase` for classes, and `UPPER_CASE` for constants. Keep imports grouped as standard library, third-party packages, then local modules. Prefer focused functions and `pathlib.Path` for repository-relative files. Maintain the package/direct-script import fallback used in `main.py` when adding imports.
+
+## Testing Guidelines
+
+Before submitting changes, run the affected script and exercise the relevant UI path with a camera or repeatable video source. For detection changes, verify both Traditional and AI-Powered modes, plus a few empty and occupied slots. Confirm changes to slot serialization can load the existing `parking_slots.json`. Add automated tests under `tests/` as `test_<feature>.py` when introducing testable non-UI logic; use `unittest` unless the project adopts another framework.
+
+## Commit & Pull Request Guidelines
+
+Existing history uses short, informal summaries (for example, `WebCam setup` and `2rd Prototype`). Use concise imperative messages that describe the change, such as `Add video-source validation`. Pull requests should explain behavior changes, list local verification, link relevant issues, and include screenshots or a short recording for dashboard/display changes. Do not commit camera footage, generated caches, credentials, or replacement model weights unless explicitly required.
