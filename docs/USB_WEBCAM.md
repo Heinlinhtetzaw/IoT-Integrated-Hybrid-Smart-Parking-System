@@ -36,6 +36,8 @@ python main.py --droidcam 2 --autostart
 
 `--droidcam` cannot be combined with `--source`. It labels the dashboard and events as `DroidCam <index>`; otherwise, the capture, detection, and slot-selection workflow is identical. Recreate the slots after switching from another camera.
 
+For a physical USB webcam, the application tries DirectShow, then Media Foundation, then OpenCV's default backend. For DroidCam, it tries Media Foundation first because it is typically more compatible with the virtual-camera stream. A backend is accepted only after it returns a non-uniform video frame; this lets the app bypass the solid-green frames produced by a bad decode.
+
 Without `--autostart`, open the dashboard first and select **Start Camera**. The dashboard displays the active source as `Camera <index>` and records a `Started Camera <index>` event after a successful connection.
 
 ## How the source is opened

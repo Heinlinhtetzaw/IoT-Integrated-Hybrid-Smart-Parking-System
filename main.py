@@ -75,8 +75,13 @@ class SmartParkingApp:
         driver_height=600,
         driver_entry="bottom",
         source_label=None,
+        prefer_droidcam_backend=False,
     ):
-        self.camera = CameraSource(source, display_name=source_label)
+        self.camera = CameraSource(
+            source,
+            display_name=source_label,
+            prefer_droidcam_backend=prefer_droidcam_backend,
+        )
         self.threshold = max(0, int(threshold))
         self.active_mode = MODE_TRADITIONAL
         self.slots = load_slots(JSON_PATH)
@@ -112,7 +117,12 @@ class SmartParkingApp:
         selector_path = BASE_DIR / "slots_selection_section.py"
         try:
             subprocess.run(
-                [sys.executable, str(selector_path), str(self.camera.source)],
+                [
+                    sys.executable,
+                    str(selector_path),
+                    str(self.camera.source),
+                    *( ["--droidcam"] if self.camera.prefer_droidcam_backend else [] ),
+                ],
                 check=True,
             )
         except subprocess.CalledProcessError as exc:
@@ -362,6 +372,7 @@ def main():
     app = SmartParkingApp(
         source=source,
         source_label=source_label,
+        prefer_droidcam_backend=using_droidcam,
         threshold=args.threshold,
         smoothing_frames=args.smoothing_frames,
         width=args.width,

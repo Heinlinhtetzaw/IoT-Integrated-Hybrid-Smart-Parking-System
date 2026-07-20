@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -9,6 +10,11 @@ DEFAULT_USB_CAMERA_INDEX = 1
 CAMERA_BACKENDS = (
     ("DirectShow", cv2.CAP_DSHOW),
     ("MSMF", cv2.CAP_MSMF),
+    ("Default", cv2.CAP_ANY),
+)
+DROIDCAM_BACKENDS = (
+    ("MSMF", cv2.CAP_MSMF),
+    ("DirectShow", cv2.CAP_DSHOW),
     ("Default", cv2.CAP_ANY),
 )
 
@@ -35,10 +41,17 @@ def parse_source(value):
 
 
 class CameraSource:
-    def __init__(self, source=DEFAULT_USB_CAMERA_INDEX, loop_video=True, display_name=None):
+    def __init__(
+        self,
+        source=DEFAULT_USB_CAMERA_INDEX,
+        loop_video=True,
+        display_name=None,
+        prefer_droidcam_backend=False,
+    ):
         self.source = parse_source(source)
         self.loop_video = loop_video
         self.display_name = display_name
+        self.prefer_droidcam_backend = prefer_droidcam_backend
         self.capture = None
         self.backend_name = ""
         self.last_error = ""
@@ -65,7 +78,8 @@ class CameraSource:
         self.last_error = ""
 
         if self.is_webcam:
-            for backend_name, backend in CAMERA_BACKENDS:
+            backends = DROIDCAM_BACKENDS if self.prefer_droidcam_backend else CAMERA_BACKENDS
+            for backend_name, backend in backends:
                 capture = cv2.VideoCapture(self.source, backend)
                 if not capture.isOpened():
                     capture.release()
@@ -105,9 +119,16 @@ class CameraSource:
     def _read_first_frame(capture):
         for _ in range(10):
             ok, frame = capture.read()
-            if ok and frame is not None:
+            if ok and CameraSource._is_usable_frame(frame):
                 return frame
         return None
+
+    @staticmethod
+    def _is_usable_frame(frame):
+        """Reject empty or nearly uniform frames produced by an invalid camera decode."""
+        if frame is None or frame.ndim != 3 or frame.shape[0] < 2 or frame.shape[1] < 2:
+            return False
+        return float(np.std(frame)) > 1.0
 
     def read(self):
         if not self.is_opened:
