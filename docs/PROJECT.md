@@ -5,6 +5,7 @@
 This project is a Python/OpenCV desktop application that monitors parking-slot occupancy from a USB camera or local video. It presents an administrator dashboard with live video, slot status, occupancy statistics, recent events, FPS, and detection-engine state. A separate driver display recommends the nearest confirmed available slot.
 
 See the root [README](../README.md) for installation, command-line examples, and user controls.
+See [USB Webcam Usage](USB_WEBCAM.md) for the USB-camera setup and runtime details.
 
 ## Architecture
 
