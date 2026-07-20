@@ -34,25 +34,25 @@ python -m pip install opencv-python numpy ultralytics
 The default camera is USB webcam index `1`; laptop webcam index `0` is not used unless it is explicitly requested. Start the dashboard with:
 
 ```powershell
-python CVproject\main.py
+python main.py
 ```
 
 Open the USB webcam immediately:
 
 ```powershell
-python CVproject\main.py --autostart
+python main.py --autostart
 ```
 
 The driver availability display opens as a separate window by default. Use fullscreen mode for a parking-entry LED monitor:
 
 ```powershell
-python CVproject\main.py --autostart --driver-fullscreen
+python main.py --autostart --driver-fullscreen
 ```
 
 The guidance map assumes the parking entrance is at the bottom-center of the camera view. Change the entrance side when required:
 
 ```powershell
-python CVproject\main.py --autostart --driver-fullscreen --driver-entry left
+python main.py --autostart --driver-fullscreen --driver-entry left
 ```
 
 Supported entrance positions are `bottom`, `top`, `left`, and `right`. The display recommends the nearest confirmed available slot and draws an aisle route from the configured entrance. Slot positions follow `parking_slots.json`, while all rendered parking squares use a consistent display size.
@@ -60,22 +60,22 @@ Supported entrance positions are `bottom`, `top`, `left`, and `right`. The displ
 Start without the driver window when only the admin dashboard is needed:
 
 ```powershell
-python CVproject\main.py --autostart --no-driver-display
+python main.py --autostart --no-driver-display
 ```
 
 Use a video file:
 
 ```powershell
-python CVproject\main.py --source .\parking-demo.mp4
+python main.py --source .\parking-demo.mp4
 ```
 
 Optional settings:
 
 ```powershell
-python CVproject\main.py --threshold 650 --smoothing-frames 3
+python main.py --threshold 650 --smoothing-frames 3
 ```
 
-Relative video paths are checked from the current directory, project root, and `CVproject/data`. Video files loop automatically during dashboard monitoring.
+Relative video paths are checked from the current directory, project root, and `data/`. Video files loop automatically during dashboard monitoring.
 
 ## Dashboard Controls
 
@@ -95,7 +95,7 @@ Relative video paths are checked from the current directory, project root, and `
 
 The selector opens the first frame from the configured source and loads existing slots. Click two opposite corners to create each rectangle.
 
-- `S`: save slots and their IDs to `CVproject/parking_slots.json`
+- `S`: save slots and their IDs to `parking_slots.json`
 - `U` or `Backspace`: undo the pending point or most recently added slot
 - `R`: clear all slots; press `S` to save the empty list
 - `Q` or `Esc`: return to the dashboard
@@ -103,7 +103,7 @@ The selector opens the first frame from the configured source and loads existing
 The selector can also run directly:
 
 ```powershell
-python CVproject\slots_selection_section.py
+python slots_selection_section.py
 ```
 
 ## Detection Modes
@@ -117,15 +117,18 @@ Slot status is smoothed over three consistent frames by default. This prevents a
 ## Project Structure
 
 ```text
-CVproject/
-  main.py                     Application entry point and main loop
-  camera.py                   Webcam and video source handling
-  detection.py                Traditional and YOLO detection engines
-  analytics.py                Smoothing, events, durations, and usage
-  dashboard.py                Single-window dashboard rendering and controls
-  driver_display.py           LED-style parking availability display for drivers
-  slots_selection_section.py  Parking-slot authoring tool
-  parking_slots.json          Saved slot IDs and rectangles
+main.py                     Application entry point and main loop
+camera.py                   Webcam and video source handling
+detection.py                Traditional and YOLO detection engines
+analytics.py                Smoothing, events, durations, and usage
+dashboard.py                Single-window dashboard rendering and controls
+driver_display.py           LED-style parking availability display for drivers
+slots_selection_section.py  Parking-slot authoring tool
+parking_slots.json          Saved slot IDs and rectangles
+data/                       Local sample videos and reference images (ignored)
+docs/
+  PROJECT.md                  Architecture and runtime notes
+  adr/                        Architecture decision records
 yolov8n.pt                    YOLO model
 ```
 

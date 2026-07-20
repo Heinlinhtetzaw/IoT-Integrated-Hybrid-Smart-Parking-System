@@ -9,7 +9,7 @@ MODE_TRADITIONAL = "Traditional"
 MODE_AI = "AI-Powered"
 VEHICLE_LABELS = {"car", "truck", "bus", "motorcycle", "vehicle"}
 MIN_YOLO_CONFIDENCE = 0.25
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_MODEL_PATH = PROJECT_ROOT / "yolov8n.pt"
 
 
@@ -209,4 +209,3 @@ def traditional_stats(results):
     occupied_min = int(np.min(occupied_pixels)) if occupied_pixels else 0
     suggested = int((available_max + occupied_min) / 2) if available_max and occupied_min else 0
     return available_max, occupied_min, suggested
-

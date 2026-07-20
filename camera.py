@@ -3,7 +3,7 @@ from pathlib import Path
 import cv2
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(__file__).resolve().parent / "data"
 DEFAULT_USB_CAMERA_INDEX = 1
 CAMERA_BACKENDS = (

@@ -8,14 +8,14 @@ See the root [README](../README.md) for installation, command-line examples, and
 
 ## Architecture
 
-The application starts in `CVproject/main.py`, which parses command-line options and owns the monitoring loop. Each frame follows this path:
+The application starts in `main.py`, which parses command-line options and owns the monitoring loop. Each frame follows this path:
 
 1. `camera.py` opens a webcam index or resolves a local video path.
 2. `detection.py` evaluates configured rectangles using either pixel-density detection or YOLO vehicle detection.
 3. `analytics.py` smooths transient results, records enter/leave events, and calculates occupancy, durations, and usage.
 4. `dashboard.py` renders the administrator view; `driver_display.py` renders the availability and route guidance view.
 
-`slots_selection_section.py` pauses monitoring and lets an operator create rectangular slot regions. The resulting IDs and coordinates are persisted in `CVproject/parking_slots.json`. The YOLO model is loaded from the repository root (`yolov8n.pt`).
+`slots_selection_section.py` pauses monitoring and lets an operator create rectangular slot regions. The resulting IDs and coordinates are persisted in `parking_slots.json`. The YOLO model is loaded from the repository root (`yolov8n.pt`).
 
 ## Runtime Configuration
 
