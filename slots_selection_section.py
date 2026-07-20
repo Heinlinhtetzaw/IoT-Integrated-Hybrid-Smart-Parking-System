@@ -18,12 +18,8 @@ WINDOW_NAME = "Select Parking Slots"
 
 
 class SlotSelector:
-    def __init__(self, source, prefer_droidcam_backend=False):
-        self.camera = CameraSource(
-            source,
-            loop_video=False,
-            prefer_droidcam_backend=prefer_droidcam_backend,
-        )
+    def __init__(self, source):
+        self.camera = CameraSource(source, loop_video=False)
         self.base_image = None
         self.image = None
         self.slots = load_slots(JSON_PATH)
@@ -157,17 +153,12 @@ def build_parser():
         default=str(DEFAULT_USB_CAMERA_INDEX),
         help="USB webcam index or video file used as the reference frame (default: 1)",
     )
-    parser.add_argument(
-        "--droidcam",
-        action="store_true",
-        help="Prefer Media Foundation for a DroidCam virtual webcam",
-    )
     return parser
 
 
 def main():
     args = build_parser().parse_args()
-    raise SystemExit(SlotSelector(args.source, prefer_droidcam_backend=args.droidcam).run())
+    raise SystemExit(SlotSelector(args.source).run())
 
 
 if __name__ == "__main__":

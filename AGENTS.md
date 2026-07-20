@@ -33,4 +33,4 @@ Before submitting changes, run the affected script and exercise the relevant UI 
 
 Existing history uses short, informal summaries (for example, `WebCam setup` and `2rd Prototype`). Use concise imperative messages that describe the change, such as `Add video-source validation`. Pull requests should explain behavior changes, list local verification, link relevant issues, and include screenshots or a short recording for dashboard/display changes. Do not commit camera footage, generated caches, credentials, or replacement model weights unless explicitly required.
 
-Commit every completed new feature after its relevant verification has passed. Keep each feature commit focused, and do not include unrelated working-tree changes.
+

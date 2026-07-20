@@ -31,7 +31,7 @@ python -m pip install opencv-python numpy ultralytics
 
 ## Run The Dashboard
 
-The default camera is USB webcam index `1`; laptop webcam index `0` is not used unless it is explicitly requested. Start the dashboard with:
+The default camera is index `1`, assigned to the Camo virtual camera on this workstation. Laptop webcam index `0` is not used unless it is explicitly requested. Start the dashboard with:
 
 ```powershell
 python main.py
@@ -68,15 +68,6 @@ Use a video file:
 ```powershell
 python main.py --source .\parking-demo.mp4
 ```
-
-Use DroidCam as the live source after starting its phone and desktop clients. The optional index selects DroidCam's virtual-camera index:
-
-```powershell
-python main.py --droidcam --autostart
-python main.py --droidcam 2 --autostart
-```
-
-The dashboard labels this source as `DroidCam <index>`. If the feed is not found, try another index and reselect parking slots after connecting, because the phone camera's resolution and viewing angle may differ.
 
 Optional settings:
 

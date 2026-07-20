@@ -6,7 +6,7 @@ The application can use a USB webcam as its live parking-camera source. Webcam s
 
 ## Start the application
 
-The configured default is webcam index `1`, which is normally an external USB webcam when the built-in laptop camera is index `0`:
+The configured default is webcam index `1`, assigned to the Camo virtual camera on this workstation. The built-in laptop camera is typically index `0`:
 
 ```powershell
 python main.py --autostart
@@ -22,30 +22,14 @@ python main.py --source 0 --autostart
 python main.py --source 1 --autostart
 ```
 
-## DroidCam
-
-DroidCam exposes a phone camera as a Windows virtual webcam, so it uses the same capture path as a USB camera. Start the DroidCam phone and desktop clients first, then use the dedicated option:
-
-```powershell
-# Use the default camera index (1)
-python main.py --droidcam --autostart
-
-# Use DroidCam when Windows/OpenCV assigned it index 2
-python main.py --droidcam 2 --autostart
-```
-
-`--droidcam` cannot be combined with `--source`. It labels the dashboard and events as `DroidCam <index>`; otherwise, the capture, detection, and slot-selection workflow is identical. Recreate the slots after switching from another camera.
-
-For a physical USB webcam, the application tries DirectShow, then Media Foundation, then OpenCV's default backend. For DroidCam, it tries Media Foundation first because it is typically more compatible with the virtual-camera stream. A backend is accepted only after it returns a non-uniform video frame; if an active webcam later becomes a solid-green frame, the application automatically releases it and tries the next backend.
-
 Without `--autostart`, open the dashboard first and select **Start Camera**. The dashboard displays the active source as `Camera <index>` and records a `Started Camera <index>` event after a successful connection.
 
 ## How the source is opened
 
 `CameraSource` treats a numeric `--source` value as a webcam index. On Windows, it attempts these OpenCV backends in order:
 
-1. DirectShow (`cv2.CAP_DSHOW`)
-2. Microsoft Media Foundation (`cv2.CAP_MSMF`)
+1. Microsoft Media Foundation (`cv2.CAP_MSMF`)
+2. DirectShow (`cv2.CAP_DSHOW`)
 3. OpenCV's default backend (`cv2.CAP_ANY`)
 
 For each backend, the application requests a 1280 x 720 capture size, then reads up to ten initial frames. It considers the webcam ready only after obtaining a valid frame. That first valid frame is retained and becomes the first frame processed by the dashboard, so it is not lost during startup.
