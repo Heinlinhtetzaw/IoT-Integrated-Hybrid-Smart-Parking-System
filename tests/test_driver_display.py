@@ -1,0 +1,73 @@
+import unittest
+from tempfile import TemporaryDirectory
+from pathlib import Path
+
+from driver_display import DriverDisplayRenderer
+
+
+class DriverDisplayGridTests(unittest.TestCase):
+    def test_grid_layout_uses_unique_positions_and_uniform_slot_rectangles(self):
+        slots = [
+            {"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110},
+            {"id": "P2", "x": 20, "y": 20, "w": 45, "h": 65},
+            {"id": "P3", "x": 200, "y": 100, "w": 90, "h": 120},
+        ]
+        renderer = DriverDisplayRenderer(snap_to_grid=True, grid_size=72)
+
+        renderer._build_layout(slots)
+
+        self.assertEqual(len(set(renderer.slot_centers.values())), len(slots))
+        sizes = {
+            (rect[2] - rect[0], rect[3] - rect[1])
+            for rect in renderer.slot_rects.values()
+        }
+        self.assertEqual(len(sizes), 1)
+        slot_width, slot_height = sizes.pop()
+        self.assertEqual(slot_width, (slot_height * 5) // 2)
+        self.assertEqual(slots[1]["w"], 45)
+        self.assertEqual(slots[1]["h"], 65)
+
+    def test_reposition_keeps_the_detection_slot_unchanged(self):
+        slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
+        renderer = DriverDisplayRenderer()
+        renderer._build_layout(slots)
+
+        renderer.reposition_slot("P1", 400, 250)
+        renderer._build_layout(slots)
+
+        self.assertNotEqual(renderer.slot_centers["P1"], (76, 132))
+        self.assertEqual(slots[0], {"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110})
+
+    def test_repositioned_positions_can_be_saved_and_loaded(self):
+        renderer = DriverDisplayRenderer()
+        renderer.position_overrides = {"P1": (0.4, 0.6)}
+
+        with TemporaryDirectory() as temporary_directory:
+            layout_path = Path(temporary_directory) / "driver_layout.json"
+            renderer.save_positions(layout_path)
+            restored_renderer = DriverDisplayRenderer()
+            restored_renderer.load_positions(layout_path)
+
+        self.assertEqual(restored_renderer.position_overrides, {"P1": (0.4, 0.6)})
+
+    def test_repositioning_a_display_slot_does_not_change_the_recommendation(self):
+        slots = [
+            {"id": "P1", "x": 10, "y": 10, "w": 30, "h": 30},
+            {"id": "P2", "x": 10, "y": 200, "w": 30, "h": 30},
+        ]
+        results = [
+            {"slot_id": "P1", "occupied": False},
+            {"slot_id": "P2", "occupied": False},
+        ]
+        renderer = DriverDisplayRenderer(entry_side="bottom")
+        renderer._build_layout(slots)
+        recommended_slot = renderer._choose_recommended_slot(slots, results, True)
+
+        renderer.reposition_slot("P1", 400, 500)
+        renderer._build_layout(slots)
+
+        self.assertEqual(renderer._choose_recommended_slot(slots, results, True), recommended_slot)
+
+
+if __name__ == "__main__":
+    unittest.main()

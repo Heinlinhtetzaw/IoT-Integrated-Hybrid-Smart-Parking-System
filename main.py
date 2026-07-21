@@ -68,6 +68,7 @@ except ImportError:
 
 BASE_DIR = Path(__file__).resolve().parent
 JSON_PATH = BASE_DIR / "parking_slots.json"
+DRIVER_LAYOUT_PATH = BASE_DIR / "driver_layout.json"
 DEFAULT_LENS_CALIBRATION_PATH = BASE_DIR / "lens_calibration.json"
 WINDOW_NAME = "Smart Parking Admin Dashboard"
 DEFAULT_THRESHOLD = 650
@@ -85,6 +86,8 @@ class SmartParkingApp:
         driver_width=900,
         driver_height=600,
         driver_entry="bottom",
+        driver_snap_to_grid=False,
+        driver_grid_size=40,
         lens_correction=False,
         lens_calibration_path=DEFAULT_LENS_CALIBRATION_PATH,
     ):
@@ -99,7 +102,14 @@ class SmartParkingApp:
         self.traditional_engine = TraditionalDetectionEngine(self.threshold)
         self.ai_engine = YOLODetectionEngine()
         self.dashboard = DashboardRenderer(width, height)
-        self.driver_display = DriverDisplayRenderer(driver_width, driver_height, driver_entry)
+        self.driver_display = DriverDisplayRenderer(
+            driver_width,
+            driver_height,
+            driver_entry,
+            driver_snap_to_grid,
+            driver_grid_size,
+        )
+        self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
         self.results = self.analytics.snapshot(self.slots)
         self.traditional_results = []
         self.current_frame = None
@@ -108,6 +118,7 @@ class SmartParkingApp:
         self.running = True
         self.driver_window_visible = False
         self.driver_fullscreen = False
+        self.driver_drag_slot_id = None
         self.source_menu_open = False
 
     def start_camera(self):
@@ -307,6 +318,7 @@ class SmartParkingApp:
 
     def open_driver_window(self):
         cv2.namedWindow(DRIVER_WINDOW_NAME, cv2.WINDOW_NORMAL)
+        cv2.setMouseCallback(DRIVER_WINDOW_NAME, self.on_driver_mouse)
         if self.driver_fullscreen:
             cv2.setWindowProperty(
                 DRIVER_WINDOW_NAME,
@@ -320,6 +332,18 @@ class SmartParkingApp:
                 self.driver_display.height,
             )
         self.driver_window_visible = True
+
+    def on_driver_mouse(self, event, x, y, flags, param):
+        if event == cv2.EVENT_LBUTTONDOWN:
+            self.driver_drag_slot_id = self.driver_display.slot_at(x, y)
+        elif event == cv2.EVENT_MOUSEMOVE and self.driver_drag_slot_id and flags & cv2.EVENT_FLAG_LBUTTON:
+            self.driver_display.reposition_slot(self.driver_drag_slot_id, x, y)
+        elif event == cv2.EVENT_LBUTTONUP and self.driver_drag_slot_id:
+            moved_slot_id = self.driver_drag_slot_id
+            self.driver_display.reposition_slot(moved_slot_id, x, y)
+            self.driver_drag_slot_id = None
+            self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+            print(f"Driver map position updated for {moved_slot_id}.")
 
     def close_driver_window(self):
         try:
@@ -376,6 +400,14 @@ class SmartParkingApp:
                 self.close_driver_window()
             else:
                 self.open_driver_window()
+        elif key == ord("g"):
+            self.driver_display.snap_to_grid = not self.driver_display.snap_to_grid
+            state = "enabled" if self.driver_display.snap_to_grid else "disabled"
+            print(f"Driver display grid alignment {state}.")
+        elif key == ord("r"):
+            self.driver_display.reset_positions()
+            self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+            print("Driver display positions reset.")
         elif key == ord("l"):
             self.toggle_lens_correction()
         elif key in (ord("+"), ord("=")):
@@ -397,6 +429,17 @@ def build_parser():
     parser.add_argument("--height", type=int, default=700)
     parser.add_argument("--driver-width", type=int, default=900)
     parser.add_argument("--driver-height", type=int, default=600)
+    parser.add_argument(
+        "--driver-snap-to-grid",
+        action="store_true",
+        help="Start with driver-map slots aligned to the display grid",
+    )
+    parser.add_argument(
+        "--driver-grid-size",
+        type=int,
+        default=40,
+        help="Driver-map grid spacing in pixels (default: 40)",
+    )
     parser.add_argument(
         "--driver-entry",
         choices=ENTRY_SIDES,
@@ -438,6 +481,8 @@ def main():
         driver_width=args.driver_width,
         driver_height=args.driver_height,
         driver_entry=args.driver_entry,
+        driver_snap_to_grid=args.driver_snap_to_grid,
+        driver_grid_size=args.driver_grid_size,
         lens_correction=args.undistort,
         lens_calibration_path=args.lens_calibration,
     )

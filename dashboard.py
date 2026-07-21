@@ -76,13 +76,8 @@ def annotate_frame(frame, results, analytics, vehicle_boxes=()):
         if result.get("stabilizing"):
             color = AMBER
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
-        if result.get("stabilizing"):
-            status_label = "Checking..."
-        else:
-            status_label = "Occupied" if result["occupied"] else "Available"
-        label = f"{result['slot_id']}  {status_label}"
         label_y = y1 - 8 if y1 > 24 else y1 + 18
-        _put_text(annotated, label, (x1 + 2, label_y), 0.48, color, 1)
+        _put_text(annotated, result["slot_id"], (x1 + 2, label_y), 0.48, color, 1)
         _put_text(
             annotated,
             analytics.duration_label(result["slot_id"]),

@@ -1,4 +1,6 @@
+import json
 import math
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -26,6 +28,9 @@ CHECKING_FILL = (30, 50, 65)
 UNKNOWN = (115, 125, 120)
 UNKNOWN_FILL = (27, 31, 29)
 GUIDE = (238, 210, 68)
+GRID = (32, 43, 36)
+DEFAULT_GRID_SIZE = 40
+MIN_GRID_SIZE = 20
 
 
 def _put_text(image, text, position, scale, color, thickness=1):
@@ -55,15 +60,21 @@ def _centered_text(image, text, center, max_width, scale, color, thickness=2):
 
 
 class DriverDisplayRenderer:
-    def __init__(self, width=900, height=600, entry_side="bottom"):
+    def __init__(self, width=900, height=600, entry_side="bottom", snap_to_grid=False, grid_size=DEFAULT_GRID_SIZE):
         self.width = max(640, int(width))
         self.height = max(420, int(height))
         self.entry_side = entry_side if entry_side in ENTRY_SIDES else "bottom"
+        self.snap_to_grid = snap_to_grid
+        self.grid_size = max(MIN_GRID_SIZE, int(grid_size))
         self.slot_rects = {}
         self.slot_centers = {}
+        self.distance_centers = {}
         self.recommended_slot_id = None
         self.route_points = []
         self.map_bounds = (52, 108, self.width - 52, self.height - 82)
+        self.grid_origin = None
+        self.grid_step = self.grid_size
+        self.position_overrides = {}
 
     def render(self, slots, results, camera_running):
         canvas = np.full((self.height, self.width, 3), BACKGROUND, dtype=np.uint8)
@@ -98,10 +109,15 @@ class DriverDisplayRenderer:
         size = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, summary_scale, 2)[0]
         _put_text(canvas, summary, (self.width - 42 - size[0], 64), summary_scale, summary_color, 2)
         cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 2, cv2.LINE_AA)
+        if self.snap_to_grid:
+            _put_text(canvas, f"GRID ALIGN {self.grid_size}px", (42, 102), 0.38, MUTED, 1)
 
     def _build_layout(self, slots):
         self.slot_rects = {}
         self.slot_centers = {}
+        self.distance_centers = {}
+        self.grid_origin = None
+        self.grid_step = self.grid_size
         left, top, right, bottom = self.map_bounds
         if not slots:
             return
@@ -122,19 +138,147 @@ class DriverDisplayRenderer:
             normalized_y = (source_y - source_top) / source_height
             center_x = int(left + 24 + normalized_x * max(1, map_width - 48))
             center_y = int(top + 24 + normalized_y * max(1, map_height - 48))
-            self.slot_centers[slot_id(slot, index)] = (center_x, center_y)
+            current_id = slot_id(slot, index)
+            self.slot_centers[current_id] = (center_x, center_y)
+            self.distance_centers[current_id] = (center_x, center_y)
 
-        side = self._standard_slot_side()
-        half = side // 2
+        for current_id, (normalized_x, normalized_y) in self.position_overrides.items():
+            if current_id in self.slot_centers:
+                self.slot_centers[current_id] = (
+                    int(left + normalized_x * map_width),
+                    int(top + normalized_y * map_height),
+                )
+
+        slot_size = self._standard_slot_size()
+        self._clamp_centers_to_map(slot_size)
+        if self.snap_to_grid:
+            self._snap_layout_to_grid(slot_size)
+        half_width = slot_size[0] // 2
+        half_height = slot_size[1] // 2
         for current_id, (center_x, center_y) in self.slot_centers.items():
             self.slot_rects[current_id] = (
-                center_x - half,
-                center_y - half,
-                center_x + half,
-                center_y + half,
+                center_x - half_width,
+                center_y - half_height,
+                center_x + half_width,
+                center_y + half_height,
             )
 
-    def _standard_slot_side(self):
+    def _clamp_centers_to_map(self, slot_size):
+        left, top, right, bottom = self.map_bounds
+        half_width = slot_size[0] // 2
+        half_height = slot_size[1] // 2
+        for current_id, (center_x, center_y) in self.slot_centers.items():
+            self.slot_centers[current_id] = (
+                max(left + half_width, min(right - half_width, center_x)),
+                max(top + half_height, min(bottom - half_height, center_y)),
+            )
+
+    def _snap_layout_to_grid(self, slot_size):
+        """Snap display positions to nearby unoccupied grid cells.
+
+        This affects only the driver map. Camera-space slot coordinates remain
+        unchanged so occupancy detection continues to use the selected regions.
+        """
+        cells = self._grid_cells(slot_size)
+        if not cells:
+            return
+
+        occupied = set()
+        for current_id, center in self.slot_centers.items():
+            available_cells = [cell for cell in cells if cell not in occupied]
+            if not available_cells:
+                break
+            snapped = min(available_cells, key=lambda cell: math.dist(center, cell))
+            self.slot_centers[current_id] = snapped
+            occupied.add(snapped)
+
+    def _grid_cells(self, slot_size):
+        left, top, right, bottom = self.map_bounds
+        slot_width, slot_height = slot_size
+        margin_x = slot_width // 2 + 6
+        margin_y = slot_height // 2 + 6
+        self.grid_origin = left, top
+        self.grid_step = self.grid_size
+        snap_step = max(
+            self.grid_size,
+            math.ceil((max(slot_width, slot_height) + 12) / self.grid_size) * self.grid_size,
+        )
+        start_x = left + math.ceil(margin_x / self.grid_size) * self.grid_size
+        start_y = top + math.ceil(margin_y / self.grid_size) * self.grid_size
+        return [
+            (x, y)
+            for y in range(start_y, bottom - margin_y + 1, snap_step)
+            for x in range(start_x, right - margin_x + 1, snap_step)
+        ]
+
+    def slot_at(self, x, y):
+        for current_id, rect in reversed(list(self.slot_rects.items())):
+            if rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]:
+                return current_id
+        return None
+
+    def reposition_slot(self, current_id, x, y):
+        """Move one driver-map square without altering its detection region."""
+        rect = self.slot_rects.get(current_id)
+        if rect is None:
+            return False
+
+        left, top, right, bottom = self.map_bounds
+        slot_size = rect[2] - rect[0], rect[3] - rect[1]
+        half_width = slot_size[0] // 2
+        half_height = slot_size[1] // 2
+        center = (
+            max(left + half_width, min(right - half_width, int(x))),
+            max(top + half_height, min(bottom - half_height, int(y))),
+        )
+        if self.snap_to_grid:
+            occupied = {
+                slot_center
+                for slot_id, slot_center in self.slot_centers.items()
+                if slot_id != current_id
+            }
+            available = [cell for cell in self._grid_cells(slot_size) if cell not in occupied]
+            if available:
+                center = min(available, key=lambda cell: math.dist(center, cell))
+
+        self.position_overrides[current_id] = (
+            (center[0] - left) / max(1, right - left),
+            (center[1] - top) / max(1, bottom - top),
+        )
+        return True
+
+    def load_positions(self, path):
+        path = Path(path)
+        if not path.exists():
+            return
+        try:
+            saved_layout = json.loads(path.read_text(encoding="utf-8"))
+            positions = saved_layout.get("positions", {})
+            self.position_overrides = {
+                str(slot_id): (float(position[0]), float(position[1]))
+                for slot_id, position in positions.items()
+                if isinstance(position, list)
+                and len(position) == 2
+                and 0.0 <= float(position[0]) <= 1.0
+                and 0.0 <= float(position[1]) <= 1.0
+            }
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            print(f"Driver display layout could not be loaded from {path}.")
+
+    def save_positions(self, path):
+        path = Path(path)
+        saved_layout = {
+            "positions": {
+                slot_id: [normalized_x, normalized_y]
+                for slot_id, (normalized_x, normalized_y) in self.position_overrides.items()
+            }
+        }
+        path.write_text(json.dumps(saved_layout, indent=2) + "\n", encoding="utf-8")
+
+    def reset_positions(self):
+        self.position_overrides = {}
+
+    def _standard_slot_size(self):
         left, top, right, bottom = self.map_bounds
         count = max(1, len(self.slot_centers))
         base_side = min(92, int(min(right - left, bottom - top) / (math.sqrt(count) + 1.8)))
@@ -147,7 +291,8 @@ class DriverDisplayRenderer:
         ]
         if distances:
             base_side = min(base_side, int(min(distances) * 0.56))
-        return max(30, base_side)
+        slot_height = max(24, base_side // 2)
+        return slot_height * 5, slot_height * 2
 
     def _choose_recommended_slot(self, slots, results, camera_running):
         if not camera_running:
@@ -167,7 +312,7 @@ class DriverDisplayRenderer:
         return min(
             available_ids,
             key=lambda current_id: (
-                math.dist(entry, self.slot_centers[current_id]),
+                math.dist(entry, self.distance_centers[current_id]),
                 current_id,
             ),
         )
@@ -175,6 +320,7 @@ class DriverDisplayRenderer:
     def _draw_map(self, canvas, slots, results, camera_running):
         left, top, right, bottom = self.map_bounds
         cv2.rectangle(canvas, (left, top), (right, bottom), MAP_LINE, 1, cv2.LINE_AA)
+        self._draw_grid(canvas)
         self._draw_aisle(canvas)
 
         if not slots:
@@ -201,7 +347,7 @@ class DriverDisplayRenderer:
             rect = self.slot_rects[current_id]
             border, fill = self._status_colors(result_by_id.get(current_id), camera_running)
             cv2.rectangle(canvas, (rect[0], rect[1]), (rect[2], rect[3]), fill, -1)
-            border_width = max(2, min(5, (rect[2] - rect[0]) // 22))
+            border_width = max(1, min(2, (rect[2] - rect[0]) // 80))
             cv2.rectangle(
                 canvas,
                 (rect[0], rect[1]),
@@ -217,7 +363,7 @@ class DriverDisplayRenderer:
                     (rect[0] - 7, rect[1] - 7),
                     (rect[2] + 7, rect[3] + 7),
                     GUIDE,
-                    3,
+                    2,
                     cv2.LINE_AA,
                 )
             center = self.slot_centers[current_id]
@@ -226,10 +372,18 @@ class DriverDisplayRenderer:
                 current_id,
                 center,
                 rect[2] - rect[0] - 12,
-                min(1.2, (rect[2] - rect[0]) / 72),
+                min(0.55, (rect[2] - rect[0]) / 180),
                 border,
                 max(1, border_width // 2),
             )
+
+    def _draw_grid(self, canvas):
+        left, top, right, bottom = self.map_bounds
+        origin_x, origin_y = self.grid_origin or (left, top)
+        for x in range(origin_x, right + 1, self.grid_step):
+            cv2.line(canvas, (x, top), (x, bottom), GRID, 1)
+        for y in range(origin_y, bottom + 1, self.grid_step):
+            cv2.line(canvas, (left, y), (right, y), GRID, 1)
 
     def _entry_point(self):
         left, top, right, bottom = self.map_bounds

@@ -54,9 +54,10 @@ The guidance map assumes the parking entrance is at the bottom-center of the cam
 
 ```powershell
 python main.py --autostart --driver-fullscreen --driver-entry left
+python main.py --autostart --driver-snap-to-grid --driver-grid-size 40
 ```
 
-Supported entrance positions are `bottom`, `top`, `left`, and `right`. The display recommends the nearest confirmed available slot and draws an aisle route from the configured entrance. Slot positions follow `parking_slots.json`, while all rendered parking squares use a consistent display size.
+Supported entrance positions are `bottom`, `top`, `left`, and `right`. The display recommends the nearest confirmed available slot and draws an aisle route from the configured entrance. All rendered parking bays use a consistent 5:2 horizontal rectangle size on a 40px visible grid. Drag any rectangle in the driver window to reposition it; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Press `R` in the dashboard to reset the driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
 
 Start without the driver window when only the admin dashboard is needed:
 
