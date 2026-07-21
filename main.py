@@ -11,11 +11,12 @@ import cv2
 try:
     from .analytics import ParkingAnalytics
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
+    from .lens_correction import LensCorrection
     from .dashboard import (
         ACTION_MODE,
         ACTION_CAMERA_1,
         ACTION_CAMERA_2,
-        ACTION_LOAD_VIDEO,
+        ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
         ACTION_SELECT,
         ACTION_SOURCE_MENU,
         ACTION_START,
@@ -40,11 +41,12 @@ try:
 except ImportError:
     from analytics import ParkingAnalytics
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
+    from lens_correction import LensCorrection
     from dashboard import (
         ACTION_MODE,
         ACTION_CAMERA_1,
         ACTION_CAMERA_2,
-        ACTION_LOAD_VIDEO,
+        ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
         ACTION_SELECT,
         ACTION_SOURCE_MENU,
         ACTION_START,
@@ -66,6 +68,7 @@ except ImportError:
 
 BASE_DIR = Path(__file__).resolve().parent
 JSON_PATH = BASE_DIR / "parking_slots.json"
+DEFAULT_LENS_CALIBRATION_PATH = BASE_DIR / "lens_calibration.json"
 WINDOW_NAME = "Smart Parking Admin Dashboard"
 DEFAULT_THRESHOLD = 650
 THRESHOLD_STEP = 25
@@ -82,8 +85,12 @@ class SmartParkingApp:
         driver_width=900,
         driver_height=600,
         driver_entry="bottom",
+        lens_correction=False,
+        lens_calibration_path=DEFAULT_LENS_CALIBRATION_PATH,
     ):
         self.camera = CameraSource(source)
+        self.lens_calibration_path = Path(lens_calibration_path)
+        self.lens_correction = LensCorrection(self.camera.source, self.lens_calibration_path, lens_correction)
         self.threshold = max(0, int(threshold))
         self.active_mode = MODE_TRADITIONAL
         self.slots = load_slots(JSON_PATH)
@@ -117,6 +124,9 @@ class SmartParkingApp:
     def set_source(self, source):
         self.camera.release()
         self.camera = CameraSource(source)
+        self.lens_correction = LensCorrection(
+            self.camera.source, self.lens_calibration_path, self.lens_correction.enabled
+        )
         self.current_frame = None
         self._last_frame_time = None
         self.fps = 0.0
@@ -147,7 +157,10 @@ class SmartParkingApp:
         selector_path = BASE_DIR / "slots_selection_section.py"
         selector_completed = False
         try:
-            subprocess.run([sys.executable, str(selector_path), str(self.camera.source)], check=True)
+            command = [sys.executable, str(selector_path), str(self.camera.source), "--lens-calibration", str(self.lens_calibration_path)]
+            if self.lens_correction.enabled:
+                command.append("--undistort")
+            subprocess.run(command, check=True)
             selector_completed = True
         except subprocess.CalledProcessError as exc:
             self.analytics.add_event(datetime.now(), f"Slot selector failed ({exc.returncode})")
@@ -162,6 +175,12 @@ class SmartParkingApp:
         self.active_mode = MODE_AI if self.active_mode == MODE_TRADITIONAL else MODE_TRADITIONAL
         self.analytics.add_event(datetime.now(), f"Engine: {self.active_mode}")
         print(f"Active detection engine: {self.active_mode}")
+
+    def toggle_lens_correction(self):
+        self.lens_correction.set_enabled(not self.lens_correction.enabled)
+        message = self.lens_correction.status_label
+        self.analytics.add_event(datetime.now(), message)
+        print(f"Lens correction: {message}. Re-select slots after changing this setting.")
 
     def input_threshold(self):
         root = Tk()
@@ -196,6 +215,8 @@ class SmartParkingApp:
         elif action == ACTION_CAMERA_2:
             self.source_menu_open = False
             self.set_source(2)
+        elif action == ACTION_LENS_CORRECTION:
+            self.toggle_lens_correction()
         elif action == ACTION_START:
             self.start_camera()
         elif action == ACTION_SELECT:
@@ -239,6 +260,7 @@ class SmartParkingApp:
             self.fps = 0.0
             return
 
+        frame = self.lens_correction.apply(frame)
         self.current_frame = frame
         self.traditional_results = self.traditional_engine.detect(frame, self.slots)
         if self.active_mode == MODE_AI:
@@ -271,6 +293,7 @@ class SmartParkingApp:
             source_label=self.camera.label,
             camera_running=self.camera.is_opened,
             source_menu_open=self.source_menu_open,
+            lens_correction_label=self.lens_correction.status_label,
             camera_error=error,
             yolo_available=self.ai_engine.available,
             traditional_summary=traditional_stats(self.traditional_results),
@@ -355,6 +378,8 @@ class SmartParkingApp:
                 self.close_driver_window()
             else:
                 self.open_driver_window()
+        elif key == ord("l"):
+            self.toggle_lens_correction()
         elif key in (ord("+"), ord("=")):
             self.set_threshold(self.threshold + THRESHOLD_STEP)
         elif key in (ord("-"), ord("_")):
@@ -391,6 +416,16 @@ def build_parser():
         help="Open the driver availability window in fullscreen mode",
     )
     parser.add_argument("--autostart", action="store_true", help="Open the camera source at startup")
+    parser.add_argument(
+        "--undistort",
+        action="store_true",
+        help="Enable lens correction when a calibration profile matches the source (off by default)",
+    )
+    parser.add_argument(
+        "--lens-calibration",
+        default=str(DEFAULT_LENS_CALIBRATION_PATH),
+        help="Path to the lens calibration JSON file",
+    )
     return parser
 
 
@@ -405,6 +440,8 @@ def main():
         driver_width=args.driver_width,
         driver_height=args.driver_height,
         driver_entry=args.driver_entry,
+        lens_correction=args.undistort,
+        lens_calibration_path=args.lens_calibration,
     )
     app.run(
         autostart=args.autostart,

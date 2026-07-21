@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "camera:1": {
+      "model": "fisheye",
+      "image_size": [1280, 720],
+      "camera_matrix": [[0, 0, 0], [0, 0, 0], [0, 0, 1]],
+      "distortion_coefficients": [[0], [0], [0], [0]],
+      "balance": 0.0
+    }
+  }
+}

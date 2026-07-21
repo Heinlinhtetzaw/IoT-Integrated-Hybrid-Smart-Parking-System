@@ -7,9 +7,11 @@ import cv2
 try:
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from .detection import load_slots
+    from .lens_correction import LensCorrection
 except ImportError:
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from detection import load_slots
+    from lens_correction import LensCorrection
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -18,8 +20,9 @@ WINDOW_NAME = "Select Parking Slots"
 
 
 class SlotSelector:
-    def __init__(self, source):
+    def __init__(self, source, lens_calibration, undistort=False):
         self.camera = CameraSource(source, loop_video=False)
+        self.lens_correction = LensCorrection(self.camera.source, lens_calibration, undistort)
         self.base_image = None
         self.image = None
         self.slots = load_slots(JSON_PATH)
@@ -33,7 +36,7 @@ class SlotSelector:
         if not ok or frame is None:
             print(self.camera.last_error)
             return False
-        self.base_image = frame.copy()
+        self.base_image = self.lens_correction.apply(frame).copy()
         self.redraw()
         return True
 
@@ -122,7 +125,7 @@ class SlotSelector:
 
         cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
         cv2.setMouseCallback(WINDOW_NAME, self.on_mouse)
-        print("Click two corners to create a parking slot.")
+        print(f"Click two corners to create a parking slot ({self.lens_correction.status_label}).")
         print("S: save | U/Backspace: undo | R: reset | Q/Esc: quit")
 
         try:
@@ -153,12 +156,14 @@ def build_parser():
         default=str(DEFAULT_USB_CAMERA_INDEX),
         help="USB webcam index or video file used as the reference frame (default: 1)",
     )
+    parser.add_argument("--undistort", action="store_true", help="Correct the reference frame using its calibration profile")
+    parser.add_argument("--lens-calibration", default=str(BASE_DIR / "lens_calibration.json"))
     return parser
 
 
 def main():
     args = build_parser().parse_args()
-    raise SystemExit(SlotSelector(args.source).run())
+    raise SystemExit(SlotSelector(args.source, args.lens_calibration, args.undistort).run())
 
 
 if __name__ == "__main__":

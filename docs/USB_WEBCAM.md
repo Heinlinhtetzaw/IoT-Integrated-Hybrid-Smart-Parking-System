@@ -40,6 +40,10 @@ For each backend, the application requests a 1280 x 720 capture size, then reads
 
 The requested resolution is not guaranteed: the camera driver may provide its closest supported size. Parking-slot coordinates are pixel positions in the captured image, so create the slots using the same webcam, orientation, and effective resolution used for monitoring.
 
+## Optional wide-angle lens correction
+
+Correction is disabled unless `--undistort` is passed or the dashboard lens toggle is enabled. It requires a separate checkerboard calibration profile for every camera index. Prefer `calibrate_live_fisheye.py --source 2 --corners 9x6` to collect varied live checkerboard views and save a profile in `lens_calibration.json` under a key such as `camera:2`. The correction is applied both to the live view and the slot selector. Recreate slots after enabling or disabling correction, changing cameras, or changing capture resolution.
+
 ## Runtime flow
 
 Once connected, the main loop reads one webcam frame per iteration. The frame is passed to the selected detection engine, then through analytics smoothing before the dashboard and optional driver display are rendered. Webcam streams do not loop. If a read fails, the application releases the camera and shows the error until the operator starts the camera again.

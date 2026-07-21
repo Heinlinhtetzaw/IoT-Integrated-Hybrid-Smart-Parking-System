@@ -19,6 +19,7 @@ ACTION_SOURCE_MENU = "source_menu"
 ACTION_LOAD_VIDEO = "load_video"
 ACTION_CAMERA_1 = "camera_1"
 ACTION_CAMERA_2 = "camera_2"
+ACTION_LENS_CORRECTION = "lens_correction"
 
 BG = (12, 13, 14)
 SURFACE = (29, 30, 31)
@@ -122,6 +123,7 @@ class DashboardRenderer:
         source_label,
         camera_running,
         source_menu_open=False,
+        lens_correction_label="LENS OFF",
         camera_error="",
         yolo_available=False,
         traditional_summary=(0, 0, 0),
@@ -180,7 +182,7 @@ class DashboardRenderer:
 
         cv2.line(canvas, (content_left, details_bottom), (content_right, details_bottom), LINE, 1)
         self._draw_footer(canvas, analytics.events, fps, content_left, content_right, details_bottom)
-        self._draw_source_menu(canvas, source_menu_open, content_right)
+        self._draw_source_menu(canvas, source_menu_open, content_right, lens_correction_label)
         return canvas
 
     def hit_test(self, x, y):
@@ -216,7 +218,7 @@ class DashboardRenderer:
         self._button(canvas, ACTION_SOURCE_MENU, f"{_truncate(source_label, 12)} v", source_rect, MUTED)
         _put_text(canvas, f"ENGINE: {active_mode.upper()}", (right - 155, 49), 0.45, AMBER, 1)
 
-    def _draw_source_menu(self, canvas, source_menu_open, right):
+    def _draw_source_menu(self, canvas, source_menu_open, right, lens_correction_label):
         if not source_menu_open:
             return
 
@@ -225,6 +227,7 @@ class DashboardRenderer:
             (ACTION_LOAD_VIDEO, "LOAD VIDEO"),
             (ACTION_CAMERA_1, "CAMERA 1"),
             (ACTION_CAMERA_2, "CAMERA 2"),
+            (ACTION_LENS_CORRECTION, lens_correction_label),
         )
         cv2.rectangle(canvas, (x1, y1), (x2, y1 + len(options) * 31), SURFACE, -1)
         cv2.rectangle(canvas, (x1, y1), (x2, y1 + len(options) * 31), LINE, 1, cv2.LINE_AA)

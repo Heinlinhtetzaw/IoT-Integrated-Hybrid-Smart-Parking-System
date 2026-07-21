@@ -14,6 +14,7 @@ A Python and OpenCV desktop application for monitoring parking-slot occupancy fr
 - Parking events, occupied duration, usage count, and heat map
 - Parking-slot IDs saved as `P1`, `P2`, `P3`, and so on
 - Slot selection with save, undo, and reset controls
+- Optional, camera-specific fisheye lens correction
 
 ## Requirements
 
@@ -75,6 +76,27 @@ Optional settings:
 python main.py --threshold 650 --smoothing-frames 3
 ```
 
+## Optional fisheye correction
+
+Lens correction is **off by default**, so normal cameras keep their native image. When enabled without a saved profile, it applies a practical 120-degree fisheye preset and shows `LENS 120 PRESET` in the source menu. This is a useful starting point, not an exact calibration. A saved camera-specific profile overrides it. The recommended refinement is the live checkerboard calibrator. Display or print a checkerboard, use its actual inner-corner count, then capture 15 varied positions with the board near the center, edges, and corners:
+
+```powershell
+python calibrate_live_fisheye.py --source 2 --corners 9x6
+```
+
+Alternatively, capture 8 or more checkerboard photos (showing the board near the edges and at several angles), then create a profile for the camera index:
+
+```powershell
+python calibrate_fisheye.py .\checkerboard-camera-1 --source-key camera:1
+python main.py --source 1 --undistort --autostart
+```
+
+The calibration command writes `lens_calibration.json`. Its `camera:1` profile is used only for source `1`; create `camera:2` for another camera. For a video file, use its resolved full path as `--source-key`. An example JSON structure is in `lens_calibration.example.json`.
+
+The visual tuner is not recommended for this camera: a single focal-length approximation cannot model its distortion accurately.
+
+While the dashboard is open, use the source dropdown's **LENS OFF / LENS 120 PRESET** item or press `L` to toggle correction. Always reselect and save parking slots after changing the lens setting, camera, camera resolution, or mounting angle: rectangles are pixel coordinates in the displayed (corrected or raw) frame.
+
 Relative video paths are checked from the current directory, project root, and `data/`. Video files loop automatically during dashboard monitoring.
 
 ## Dashboard Controls
@@ -88,6 +110,7 @@ Relative video paths are checked from the current directory, project root, and `
 - `M`: switch detection engine
 - `S`: open slot selection
 - `D`: close or reopen the separate driver display
+- `L`: toggle optional lens correction
 - `+` / `-`: adjust threshold
 - `Q` or `Esc`: close the application
 
@@ -124,6 +147,8 @@ analytics.py                Smoothing, events, durations, and usage
 dashboard.py                Single-window dashboard rendering and controls
 driver_display.py           LED-style parking availability display for drivers
 slots_selection_section.py  Parking-slot authoring tool
+lens_correction.py          Camera-specific undistortion
+calibrate_fisheye.py        Checkerboard calibration helper
 parking_slots.json          Saved slot IDs and rectangles
 data/                       Local sample videos and reference images (ignored)
 docs/
