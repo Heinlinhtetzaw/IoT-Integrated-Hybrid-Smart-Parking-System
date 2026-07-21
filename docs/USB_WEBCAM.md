@@ -24,6 +24,10 @@ python main.py --source 1 --autostart
 
 Without `--autostart`, open the dashboard first and select **Start Camera**. The dashboard displays the active source as `Camera <index>` and records a `Started Camera <index>` event after a successful connection.
 
+## Switch sources in the dashboard
+
+Click the active source selector in the dashboard header to open its dropdown. Choose **Camera 1** or **Camera 2** to switch directly to that OpenCV camera index, or choose **Load Video** to select a local video file. The current source is released before the newly selected one opens. Video files loop during monitoring.
+
 ## How the source is opened
 
 `CameraSource` treats a numeric `--source` value as a webcam index. On Windows, it attempts these OpenCV backends in order:
@@ -40,7 +44,7 @@ The requested resolution is not guaranteed: the camera driver may provide its cl
 
 Once connected, the main loop reads one webcam frame per iteration. The frame is passed to the selected detection engine, then through analytics smoothing before the dashboard and optional driver display are rendered. Webcam streams do not loop. If a read fails, the application releases the camera and shows the error until the operator starts the camera again.
 
-Selecting **Select Slots** temporarily releases the webcam before launching `slots_selection_section.py`. The selector opens the same camera index, captures a reference frame, and lets the operator draw slot rectangles. When the selector closes, the dashboard reloads `parking_slots.json`; press **Start Camera** to resume live monitoring.
+Selecting **Select Slots** temporarily releases the webcam before launching `slots_selection_section.py`. The selector opens the same camera index, captures a reference frame, and lets the operator draw slot rectangles. When the selector closes successfully, the dashboard reloads `parking_slots.json` and automatically resumes the same camera or video source.
 
 ## Troubleshooting
 

@@ -4,7 +4,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from tkinter import Tk, simpledialog
+from tkinter import Tk, filedialog, simpledialog
 
 import cv2
 
@@ -13,7 +13,11 @@ try:
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from .dashboard import (
         ACTION_MODE,
+        ACTION_CAMERA_1,
+        ACTION_CAMERA_2,
+        ACTION_LOAD_VIDEO,
         ACTION_SELECT,
+        ACTION_SOURCE_MENU,
         ACTION_START,
         ACTION_THRESHOLD,
         ACTION_THRESHOLD_DOWN,
@@ -38,7 +42,11 @@ except ImportError:
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from dashboard import (
         ACTION_MODE,
+        ACTION_CAMERA_1,
+        ACTION_CAMERA_2,
+        ACTION_LOAD_VIDEO,
         ACTION_SELECT,
+        ACTION_SOURCE_MENU,
         ACTION_START,
         ACTION_THRESHOLD,
         ACTION_THRESHOLD_DOWN,
@@ -93,6 +101,7 @@ class SmartParkingApp:
         self.running = True
         self.driver_window_visible = False
         self.driver_fullscreen = False
+        self.source_menu_open = False
 
     def start_camera(self):
         if self.camera.open():
@@ -105,18 +114,49 @@ class SmartParkingApp:
         self.analytics.add_event(datetime.now(), self.camera.last_error)
         print(self.camera.last_error)
 
+    def set_source(self, source):
+        self.camera.release()
+        self.camera = CameraSource(source)
+        self.current_frame = None
+        self._last_frame_time = None
+        self.fps = 0.0
+        self.results = self.analytics.snapshot(self.slots)
+        self.traditional_results = []
+        self.start_camera()
+
+    def load_video(self):
+        root = Tk()
+        root.withdraw()
+        try:
+            filename = filedialog.askopenfilename(
+                title="Load parking video",
+                filetypes=[
+                    ("Video files", "*.mp4 *.avi *.mov *.mkv *.wmv"),
+                    ("All files", "*.*"),
+                ],
+                parent=root,
+            )
+        finally:
+            root.destroy()
+        if filename:
+            self.set_source(filename)
+
     def select_slots(self):
         self.camera.release()
         self.current_frame = None
         selector_path = BASE_DIR / "slots_selection_section.py"
+        selector_completed = False
         try:
             subprocess.run([sys.executable, str(selector_path), str(self.camera.source)], check=True)
+            selector_completed = True
         except subprocess.CalledProcessError as exc:
             self.analytics.add_event(datetime.now(), f"Slot selector failed ({exc.returncode})")
         finally:
             self.slots = load_slots(JSON_PATH)
             self.analytics.reset_slots(self.slots)
             self.results = self.analytics.snapshot(self.slots)
+            if selector_completed:
+                self.start_camera()
 
     def switch_mode(self):
         self.active_mode = MODE_AI if self.active_mode == MODE_TRADITIONAL else MODE_TRADITIONAL
@@ -145,7 +185,18 @@ class SmartParkingApp:
         print(f"Threshold set to: {self.threshold}")
 
     def handle_action(self, action):
-        if action == ACTION_START:
+        if action == ACTION_SOURCE_MENU:
+            self.source_menu_open = not self.source_menu_open
+        elif action == ACTION_LOAD_VIDEO:
+            self.source_menu_open = False
+            self.load_video()
+        elif action == ACTION_CAMERA_1:
+            self.source_menu_open = False
+            self.set_source(1)
+        elif action == ACTION_CAMERA_2:
+            self.source_menu_open = False
+            self.set_source(2)
+        elif action == ACTION_START:
             self.start_camera()
         elif action == ACTION_SELECT:
             self.select_slots()
@@ -219,6 +270,7 @@ class SmartParkingApp:
             fps=self.fps,
             source_label=self.camera.label,
             camera_running=self.camera.is_opened,
+            source_menu_open=self.source_menu_open,
             camera_error=error,
             yolo_available=self.ai_engine.available,
             traditional_summary=traditional_stats(self.traditional_results),

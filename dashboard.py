@@ -15,6 +15,10 @@ ACTION_MODE = "switch_mode"
 ACTION_THRESHOLD = "input_threshold"
 ACTION_THRESHOLD_DOWN = "threshold_down"
 ACTION_THRESHOLD_UP = "threshold_up"
+ACTION_SOURCE_MENU = "source_menu"
+ACTION_LOAD_VIDEO = "load_video"
+ACTION_CAMERA_1 = "camera_1"
+ACTION_CAMERA_2 = "camera_2"
 
 BG = (12, 13, 14)
 SURFACE = (29, 30, 31)
@@ -117,6 +121,7 @@ class DashboardRenderer:
         fps,
         source_label,
         camera_running,
+        source_menu_open=False,
         camera_error="",
         yolo_available=False,
         traditional_summary=(0, 0, 0),
@@ -134,6 +139,7 @@ class DashboardRenderer:
         content_left = margin + 18
         content_right = self.width - margin - 18
 
+        self.buttons = {}
         self._draw_header(canvas, active_mode, source_label, camera_running, content_left, content_right)
         cv2.line(canvas, (content_left, header_bottom), (content_right, header_bottom), LINE, 1)
         self._draw_preview(
@@ -174,6 +180,7 @@ class DashboardRenderer:
 
         cv2.line(canvas, (content_left, details_bottom), (content_right, details_bottom), LINE, 1)
         self._draw_footer(canvas, analytics.events, fps, content_left, content_right, details_bottom)
+        self._draw_source_menu(canvas, source_menu_open, content_right)
         return canvas
 
     def hit_test(self, x, y):
@@ -205,8 +212,25 @@ class DashboardRenderer:
         _put_text(canvas, "HYBRID SMART PARKING MANAGEMENT SYSTEM", (left + 10, 49), 0.58, TEXT, 1)
         status_color = GREEN if camera_running else MUTED
         cv2.circle(canvas, (right - 303, 44), 5, status_color, -1, cv2.LINE_AA)
-        _put_text(canvas, _truncate(source_label, 14), (right - 288, 49), 0.44, MUTED, 1)
+        source_rect = (right - 293, 28, right - 166, 61)
+        self._button(canvas, ACTION_SOURCE_MENU, f"{_truncate(source_label, 12)} v", source_rect, MUTED)
         _put_text(canvas, f"ENGINE: {active_mode.upper()}", (right - 155, 49), 0.45, AMBER, 1)
+
+    def _draw_source_menu(self, canvas, source_menu_open, right):
+        if not source_menu_open:
+            return
+
+        x1, y1, x2 = right - 293, 64, right - 166
+        options = (
+            (ACTION_LOAD_VIDEO, "LOAD VIDEO"),
+            (ACTION_CAMERA_1, "CAMERA 1"),
+            (ACTION_CAMERA_2, "CAMERA 2"),
+        )
+        cv2.rectangle(canvas, (x1, y1), (x2, y1 + len(options) * 31), SURFACE, -1)
+        cv2.rectangle(canvas, (x1, y1), (x2, y1 + len(options) * 31), LINE, 1, cv2.LINE_AA)
+        for index, (action, label) in enumerate(options):
+            top = y1 + index * 31
+            self._button(canvas, action, label, (x1, top, x2, top + 31), TEXT)
 
     def _draw_preview(self, canvas, frame, results, analytics, vehicle_boxes, area, camera_error):
         x1, y1, x2, y2 = area
@@ -266,7 +290,6 @@ class DashboardRenderer:
         bottom,
     ):
         _put_text(canvas, "CONTROLS", (left + 12, top + 27), 0.47, TEXT, 1)
-        self.buttons = {}
         gap = 8
         button_top = top + 41
         half = (right - left - 36 - gap) // 2

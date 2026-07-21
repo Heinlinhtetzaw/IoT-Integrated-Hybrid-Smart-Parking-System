@@ -80,7 +80,7 @@ Relative video paths are checked from the current directory, project root, and `
 ## Dashboard Controls
 
 - **Start Camera**: opens or restarts the configured source
-- **Select Slots**: pauses monitoring and opens the slot selection tool
+- **Select Slots**: pauses monitoring, opens the slot selection tool, then automatically resumes the active source when it closes
 - **Switch Engine**: changes between Traditional and AI-Powered detection
 - **- / +**: changes the traditional threshold by 25
 - **Threshold value**: opens exact numeric input
