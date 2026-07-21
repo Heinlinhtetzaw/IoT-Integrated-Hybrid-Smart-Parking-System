@@ -50,9 +50,20 @@ def load_slots(path):
         return []
     try:
         with path.open("r", encoding="utf-8") as handle:
-            return normalize_slots(json.load(handle))
+            raw_slots = json.load(handle)
     except (OSError, json.JSONDecodeError):
         return []
+    return normalize_slots(raw_slots) if isinstance(raw_slots, list) else []
+
+
+def save_slots(path, slots):
+    """Persist valid slot rectangles using the shared on-disk format."""
+    path = Path(path)
+    normalized_slots = normalize_slots(slots)
+    with path.open("w", encoding="utf-8") as handle:
+        json.dump(normalized_slots, handle, indent=2)
+        handle.write("\n")
+    return normalized_slots
 
 
 def clipped_slot_rect(slot, frame_shape):

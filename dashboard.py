@@ -305,24 +305,29 @@ class DashboardRenderer:
         )
         self._button(canvas, ACTION_MODE, f"SWITCH TO {'AI' if active_mode == 'Traditional' else 'TRADITIONAL'}", (left + 12, button_top + 38, right - 12, button_top + 68), AMBER)
 
-        threshold_top = button_top + 78
-        _put_text(canvas, "Threshold", (left + 12, threshold_top + 20), 0.42, MUTED, 1)
-        self._button(canvas, ACTION_THRESHOLD_DOWN, "-", (right - 137, threshold_top, right - 104, threshold_top + 29))
-        self._button(canvas, ACTION_THRESHOLD, str(threshold), (right - 98, threshold_top, right - 51, threshold_top + 29), CYAN)
-        self._button(canvas, ACTION_THRESHOLD_UP, "+", (right - 45, threshold_top, right - 12, threshold_top + 29))
-
-        available_max, occupied_min, suggested = traditional_summary
         yolo_text = "YOLO READY" if yolo_available else "YOLO OFFLINE"
         yolo_color = GREEN if yolo_available else RED
-        _put_text(canvas, yolo_text, (left + 12, min(bottom - 15, threshold_top + 57)), 0.39, yolo_color, 1)
-        _put_text(
-            canvas,
-            f"PIXELS {available_max} / {occupied_min}   SUGGESTED {suggested}",
-            (left + 12, min(bottom - 2, threshold_top + 78)),
-            0.34,
-            MUTED,
-            1,
-        )
+        if active_mode == "Traditional":
+            threshold_top = button_top + 78
+            _put_text(canvas, "Threshold", (left + 12, threshold_top + 20), 0.42, MUTED, 1)
+            self._button(canvas, ACTION_THRESHOLD_DOWN, "-", (right - 137, threshold_top, right - 104, threshold_top + 29))
+            self._button(canvas, ACTION_THRESHOLD, str(threshold), (right - 98, threshold_top, right - 51, threshold_top + 29), CYAN)
+            self._button(canvas, ACTION_THRESHOLD_UP, "+", (right - 45, threshold_top, right - 12, threshold_top + 29))
+
+            available_max, occupied_min, suggested = traditional_summary
+            yolo_y = min(bottom - 15, threshold_top + 57)
+            _put_text(
+                canvas,
+                f"PIXELS {available_max} / {occupied_min}   SUGGESTED {suggested}",
+                (left + 12, min(bottom - 2, threshold_top + 78)),
+                0.34,
+                MUTED,
+                1,
+            )
+        else:
+            yolo_y = min(bottom - 15, button_top + 97)
+
+        _put_text(canvas, yolo_text, (left + 12, yolo_y), 0.39, yolo_color, 1)
 
     def _button(self, canvas, action, label, rect, color=LINE):
         x1, y1, x2, y2 = rect

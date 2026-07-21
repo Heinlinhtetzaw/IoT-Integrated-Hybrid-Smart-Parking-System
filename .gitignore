@@ -21,6 +21,7 @@ dist/
 
 *.mp4
 *.log
+lens_calibration.json
 
 .DS_Store
 Thumbs.db

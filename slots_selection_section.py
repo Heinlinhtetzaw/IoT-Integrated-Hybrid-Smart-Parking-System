@@ -1,16 +1,15 @@
 import argparse
-import json
 from pathlib import Path
 
 import cv2
 
 try:
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
-    from .detection import load_slots
+    from .detection import load_slots, save_slots
     from .lens_correction import LensCorrection
 except ImportError:
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
-    from detection import load_slots
+    from detection import load_slots, save_slots
     from lens_correction import LensCorrection
 
 
@@ -113,9 +112,7 @@ class SlotSelector:
         print("All slots cleared. Press S to save the change.")
 
     def save(self):
-        with JSON_PATH.open("w", encoding="utf-8") as handle:
-            json.dump(self.slots, handle, indent=2)
-            handle.write("\n")
+        self.slots = save_slots(JSON_PATH, self.slots)
         print(f"Saved {len(self.slots)} slots to {JSON_PATH}")
 
     def run(self):

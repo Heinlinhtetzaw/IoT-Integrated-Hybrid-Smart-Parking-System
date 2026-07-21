@@ -1,0 +1,48 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from dashboard import (
+    ACTION_THRESHOLD,
+    ACTION_THRESHOLD_DOWN,
+    ACTION_THRESHOLD_UP,
+    DashboardRenderer,
+)
+
+
+class _AnalyticsStub:
+    events = []
+    usage_counts = {}
+
+    def duration_label(self, _slot_id):
+        return "00:00"
+
+    def heat_ratio(self, _slot_id):
+        return 0.0
+
+
+class DashboardControlTests(unittest.TestCase):
+    def test_ai_mode_hides_traditional_threshold_controls(self):
+        renderer = DashboardRenderer()
+        renderer.render(
+            frame=None,
+            results=[],
+            slots=[],
+            analytics=_AnalyticsStub(),
+            active_mode="AI-Powered",
+            threshold=650,
+            fps=0,
+            source_label="Camera 1",
+            camera_running=False,
+            yolo_available=True,
+        )
+
+        self.assertNotIn(ACTION_THRESHOLD, renderer.buttons)
+        self.assertNotIn(ACTION_THRESHOLD_DOWN, renderer.buttons)
+        self.assertNotIn(ACTION_THRESHOLD_UP, renderer.buttons)
+
+
+if __name__ == "__main__":
+    unittest.main()

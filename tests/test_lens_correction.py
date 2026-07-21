@@ -8,6 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from detection import load_slots, save_slots
 from lens_correction import LensCorrection
 
 
@@ -25,6 +26,7 @@ class LensCorrectionTests(unittest.TestCase):
             corrected = correction.apply(np.zeros((20, 30, 3), dtype=np.uint8))
             self.assertEqual(correction.status_label, "LENS 120 PRESET")
             self.assertEqual(corrected.shape, (20, 30, 3))
+
 
     def test_profile_is_selected_by_camera_source(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -44,6 +46,23 @@ class LensCorrectionTests(unittest.TestCase):
             self.assertEqual(correction.status_label, "LENS ON")
             self.assertEqual(corrected.shape, (20, 30, 3))
 
+
+class SlotStorageTests(unittest.TestCase):
+    def test_save_slots_normalizes_and_loads_slot_rectangles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "slots.json"
+            slots = [[1, 2, 3, 4], {"id": "A", "x": 5, "y": 6, "w": 7, "h": 8}]
+            saved = save_slots(path, slots)
+
+            self.assertEqual(saved[0], {"id": "P1", "x": 1, "y": 2, "w": 3, "h": 4})
+            self.assertEqual(load_slots(path), saved)
+
+    def test_load_slots_ignores_a_non_list_json_document(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "slots.json"
+            path.write_text(json.dumps({"slots": []}), encoding="utf-8")
+
+            self.assertEqual(load_slots(path), [])
 
 if __name__ == "__main__":
     unittest.main()

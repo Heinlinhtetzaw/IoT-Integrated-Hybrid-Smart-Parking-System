@@ -127,12 +127,15 @@ class SmartParkingApp:
         self.lens_correction = LensCorrection(
             self.camera.source, self.lens_calibration_path, self.lens_correction.enabled
         )
+        self._reset_detection_state()
+        self.start_camera()
+
+    def _reset_detection_state(self):
         self.current_frame = None
         self._last_frame_time = None
         self.fps = 0.0
         self.results = self.analytics.snapshot(self.slots)
         self.traditional_results = []
-        self.start_camera()
 
     def load_video(self):
         root = Tk()
@@ -245,19 +248,14 @@ class SmartParkingApp:
 
     def update_detection(self):
         if not self.camera.is_opened:
-            self.current_frame = None
-            self.results = self.analytics.snapshot(self.slots)
-            self.traditional_results = []
-            self.fps = 0.0
+            self._reset_detection_state()
             return
 
         ok, frame = self.camera.read()
         if not ok or frame is None:
             print(self.camera.last_error)
             self.camera.release()
-            self.current_frame = None
-            self.results = self.analytics.snapshot(self.slots)
-            self.fps = 0.0
+            self._reset_detection_state()
             return
 
         frame = self.lens_correction.apply(frame)
