@@ -525,9 +525,52 @@ class DriverDisplayRenderer:
     def _draw_guidance_path(self, canvas):
         if len(self.guidance_path) < 2:
             return
-        for start, end in zip(self.guidance_path, self.guidance_path[1:]):
-            cv2.line(canvas, start, end, (20, 25, 22), 8, cv2.LINE_AA)
-            cv2.arrowedLine(canvas, start, end, GUIDE, 4, cv2.LINE_AA, tipLength=0.14)
+        path = np.array(self._rounded_guidance_points(), dtype=np.int32)
+        cv2.polylines(canvas, [path], False, (20, 25, 22), 8, cv2.LINE_AA)
+        cv2.polylines(canvas, [path], False, GUIDE, 4, cv2.LINE_AA)
+
+    def _rounded_guidance_points(self, maximum_radius=28, curve_steps=6):
+        """Return display points with each guidance corner replaced by an arc."""
+        if len(self.guidance_path) < 3:
+            return self.guidance_path
+
+        rounded_points = [self.guidance_path[0]]
+        for previous, corner, following in zip(
+            self.guidance_path,
+            self.guidance_path[1:],
+            self.guidance_path[2:],
+        ):
+            incoming_length = math.dist(previous, corner)
+            outgoing_length = math.dist(corner, following)
+            radius = min(maximum_radius, incoming_length * 0.35, outgoing_length * 0.35)
+            if radius < 1:
+                rounded_points.append(corner)
+                continue
+
+            start = (
+                corner[0] + (previous[0] - corner[0]) * radius / incoming_length,
+                corner[1] + (previous[1] - corner[1]) * radius / incoming_length,
+            )
+            end = (
+                corner[0] + (following[0] - corner[0]) * radius / outgoing_length,
+                corner[1] + (following[1] - corner[1]) * radius / outgoing_length,
+            )
+            rounded_points.append(tuple(map(int, map(round, start))))
+            for step in range(1, curve_steps):
+                ratio = step / curve_steps
+                inverse_ratio = 1 - ratio
+                point = (
+                    inverse_ratio ** 2 * start[0]
+                    + 2 * inverse_ratio * ratio * corner[0]
+                    + ratio ** 2 * end[0],
+                    inverse_ratio ** 2 * start[1]
+                    + 2 * inverse_ratio * ratio * corner[1]
+                    + ratio ** 2 * end[1],
+                )
+                rounded_points.append(tuple(map(int, map(round, point))))
+            rounded_points.append(tuple(map(int, map(round, end))))
+        rounded_points.append(self.guidance_path[-1])
+        return rounded_points
 
     @staticmethod
     def _dashed_line(canvas, start, end, color):

@@ -12,4 +12,4 @@ Generate the highlighted driver route directly from the configured entry axis. F
 
 ## Consequences
 
-Every automatic route has at most one turn, making the intended driving instruction consistent and easy to read. This assumes a central straight aisle with bays reached perpendicularly; sites with more complex driveable networks may need a future configurable routing strategy.
+Every automatic route has at most one turn, rendered as a smooth corner without directional arrowheads to keep the instruction easy to read. This assumes a central straight aisle with bays reached perpendicularly; sites with more complex driveable networks may need a future configurable routing strategy.

@@ -124,6 +124,16 @@ class DriverDisplayGridTests(unittest.TestCase):
             ],
         )
 
+    def test_guidance_corner_is_rounded_without_changing_endpoints(self):
+        renderer = DriverDisplayRenderer()
+        renderer.guidance_path = [(450, 500), (450, 200), (200, 200)]
+
+        rounded_points = renderer._rounded_guidance_points()
+
+        self.assertEqual(rounded_points[0], renderer.guidance_path[0])
+        self.assertEqual(rounded_points[-1], renderer.guidance_path[-1])
+        self.assertNotIn(renderer.guidance_path[1], rounded_points)
+
     def test_camera_layout_preserves_slot_polygon_geometry_and_disables_dragging(self):
         slots = [{
             "id": "P1",
