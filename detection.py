@@ -17,6 +17,19 @@ def slot_id(slot, index):
     return str(slot.get("id", f"P{index + 1}"))
 
 
+def slot_points(slot):
+    """Return a slot's four-point ROI, deriving one for legacy rectangles."""
+    points = slot.get("points")
+    if isinstance(points, (list, tuple)) and len(points) == 4:
+        try:
+            return [(int(point[0]), int(point[1])) for point in points]
+        except (IndexError, TypeError, ValueError):
+            pass
+
+    x, y, width, height = slot["x"], slot["y"], slot["w"], slot["h"]
+    return [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
+
+
 def normalize_slots(raw_slots):
     slots = []
     for index, slot in enumerate(raw_slots):
@@ -29,13 +42,21 @@ def normalize_slots(raw_slots):
             continue
 
         try:
+            points = slot_points(normalized)
+            if len(points) != 4:
+                continue
+            if "points" in normalized and abs(cv2.contourArea(np.array(points, dtype=np.int32))) < 16:
+                continue
+            xs, ys = zip(*points)
             normalized.update({
                 "id": str(normalized.get("id", f"P{index + 1}")),
-                "x": int(normalized["x"]),
-                "y": int(normalized["y"]),
-                "w": int(normalized["w"]),
-                "h": int(normalized["h"]),
+                "x": min(xs),
+                "y": min(ys),
+                "w": max(xs) - min(xs),
+                "h": max(ys) - min(ys),
             })
+            if "points" in normalized:
+                normalized["points"] = [[x, y] for x, y in points]
         except (KeyError, TypeError, ValueError):
             continue
 
@@ -77,6 +98,18 @@ def clipped_slot_rect(slot, frame_shape):
     return x1, y1, x2, y2
 
 
+def clipped_slot_polygon(slot, frame_shape):
+    """Return ROI points constrained to the visible frame, or None if unusable."""
+    clipped = clipped_slot_rect(slot, frame_shape)
+    if clipped is None:
+        return None
+    frame_height, frame_width = frame_shape[:2]
+    points = np.array(slot_points(slot), dtype=np.int32)
+    points[:, 0] = np.clip(points[:, 0], 0, frame_width - 1)
+    points[:, 1] = np.clip(points[:, 1], 0, frame_height - 1)
+    return points if abs(cv2.contourArea(points)) >= 1 else None
+
+
 class TraditionalDetectionEngine:
     def __init__(self, threshold_pixel=650):
         self.threshold_pixel = threshold_pixel
@@ -99,7 +132,13 @@ class TraditionalDetectionEngine:
             white_pixels = 0
             if clipped is not None:
                 x1, y1, x2, y2 = clipped
-                white_pixels = cv2.countNonZero(threshold[y1:y2, x1:x2])
+                polygon = clipped_slot_polygon(slot, frame.shape)
+                if polygon is not None:
+                    mask = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
+                    local_polygon = polygon - np.array([x1, y1])
+                    cv2.fillPoly(mask, [local_polygon], 255)
+                    masked_threshold = cv2.bitwise_and(threshold[y1:y2, x1:x2], mask)
+                    white_pixels = cv2.countNonZero(masked_threshold)
 
             results.append({
                 "slot_id": slot_id(slot, index),
@@ -172,6 +211,10 @@ class YOLODetectionEngine:
                     continue
 
                 x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+                polygon = np.array(slot_points(slot), dtype=np.int32)
+                center = (crop_x + (x1 + x2) / 2, crop_y + (y1 + y2) / 2)
+                if cv2.pointPolygonTest(polygon, center, False) < 0:
+                    continue
                 confidence = float(box.conf[0])
                 self.vehicle_boxes.append((
                     int(crop_x + x1),

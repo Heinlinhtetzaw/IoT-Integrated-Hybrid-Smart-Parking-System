@@ -48,7 +48,7 @@ Correction is disabled unless `--undistort` is passed or the dashboard lens togg
 
 Once connected, the main loop reads one webcam frame per iteration. The frame is passed to the selected detection engine, then through analytics smoothing before the dashboard and optional driver display are rendered. Webcam streams do not loop. If a read fails, the application releases the camera and shows the error until the operator starts the camera again.
 
-Selecting **Select Slots** temporarily releases the webcam before launching `slots_selection_section.py`. The selector opens the same camera index, captures a reference frame, and lets the operator draw slot rectangles. When the selector closes successfully, the dashboard reloads `parking_slots.json` and automatically resumes the same camera or video source.
+Selecting **Select Slots** temporarily releases the webcam before launching `slots_selection_section.py`. The selector opens the same camera index, captures a reference frame, and lets the operator click four ordered corners for each parking-slot ROI. When the selector closes successfully, the dashboard reloads `parking_slots.json` and automatically resumes the same camera or video source.
 
 ## Troubleshooting
 

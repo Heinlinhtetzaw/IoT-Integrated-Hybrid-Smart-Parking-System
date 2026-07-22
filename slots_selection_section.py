@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 try:
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
@@ -42,8 +43,13 @@ class SlotSelector:
     def redraw(self):
         self.image = self.base_image.copy()
         for slot in self.slots:
-            x, y, w, h = slot["x"], slot["y"], slot["w"], slot["h"]
-            cv2.rectangle(self.image, (x, y), (x + w, y + h), (70, 220, 110), 2)
+            points = [tuple(point) for point in slot.get("points", [])]
+            if points:
+                cv2.polylines(self.image, [np.array(points, dtype=np.int32)], True, (70, 220, 110), 2)
+            else:
+                x, y, w, h = slot["x"], slot["y"], slot["w"], slot["h"]
+                cv2.rectangle(self.image, (x, y), (x + w, y + h), (70, 220, 110), 2)
+            x, y = slot["x"], slot["y"]
             cv2.putText(
                 self.image,
                 slot["id"],
@@ -61,21 +67,19 @@ class SlotSelector:
         if event != cv2.EVENT_LBUTTONDOWN:
             return
         self.points.append((x, y))
-        if len(self.points) == 2:
-            self.add_slot(self.points[0], self.points[1])
+        if len(self.points) == 4:
+            self.add_slot(self.points)
             self.points = []
         self.redraw()
 
-    def add_slot(self, first, second):
-        x1, y1 = first
-        x2, y2 = second
-        x = min(x1, x2)
-        y = min(y1, y2)
-        width = abs(x2 - x1)
-        height = abs(y2 - y1)
-        if width < 4 or height < 4:
-            print("Slot ignored: rectangle is too small.")
+    def add_slot(self, points):
+        if abs(cv2.contourArea(np.array(points, dtype=np.int32))) < 16:
+            print("Slot ignored: ROI is too small.")
             return
+
+        xs, ys = zip(*points)
+        x, y = min(xs), min(ys)
+        width, height = max(xs) - x, max(ys) - y
 
         new_slot = {
             "id": self.next_slot_id(),
@@ -83,9 +87,10 @@ class SlotSelector:
             "y": y,
             "w": width,
             "h": height,
+            "points": [[point_x, point_y] for point_x, point_y in points],
         }
         self.slots.append(new_slot)
-        print(f"Slot added: {new_slot['id']} ({x}, {y}, {width}, {height})")
+        print(f"Slot added: {new_slot['id']} with four ROI points")
 
     def next_slot_id(self):
         existing = {slot["id"] for slot in self.slots}
@@ -122,7 +127,7 @@ class SlotSelector:
 
         cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
         cv2.setMouseCallback(WINDOW_NAME, self.on_mouse)
-        print(f"Click two corners to create a parking slot ({self.lens_correction.status_label}).")
+        print(f"Click four corners in order to create a parking-slot ROI ({self.lens_correction.status_label}).")
         print("S: save | U/Backspace: undo | R: reset | Q/Esc: quit")
 
         try:
@@ -146,7 +151,7 @@ class SlotSelector:
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="Select parking slot rectangles")
+    parser = argparse.ArgumentParser(description="Select four-point parking-slot ROIs")
     parser.add_argument(
         "source",
         nargs="?",

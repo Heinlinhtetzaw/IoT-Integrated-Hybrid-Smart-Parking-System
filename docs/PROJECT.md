@@ -12,17 +12,17 @@ See [USB Webcam Usage](USB_WEBCAM.md) for the USB-camera setup and runtime detai
 The application starts in `main.py`, which parses command-line options and owns the monitoring loop. Each frame follows this path:
 
 1. `camera.py` opens a webcam index or resolves a local video path.
-2. When enabled and calibrated for the active source, `lens_correction.py` undistorts the frame before `detection.py` evaluates configured rectangles using either pixel-density detection or YOLO vehicle detection.
+2. When enabled and calibrated for the active source, `lens_correction.py` undistorts the frame before `detection.py` evaluates configured four-point ROIs using either pixel-density detection or YOLO vehicle detection.
 3. `analytics.py` smooths transient results, records enter/leave events, and calculates occupancy, durations, and usage.
 4. `dashboard.py` renders the administrator view; `driver_display.py` renders the availability and route guidance view.
 
-`slots_selection_section.py` pauses monitoring and lets an operator create rectangular slot regions. The resulting IDs and coordinates are persisted in `parking_slots.json`. The YOLO model is loaded from the repository root (`yolov8n.pt`).
+`slots_selection_section.py` pauses monitoring and lets an operator create four-point parking-slot ROIs. The resulting IDs, ROI points, and compatibility bounding boxes are persisted in `parking_slots.json`. The YOLO model is loaded from the repository root (`yolov8n.pt`).
 
 ## Runtime Configuration
 
 The default source is USB camera index `1`; pass `--source 0` or a video path to override it. `--threshold` controls traditional detection, while `--smoothing-frames` controls the number of consistent frames required before a state change. Driver window size and entrance orientation are configurable with `--driver-width`, `--driver-height`, and `--driver-entry` (`bottom`, `top`, `left`, or `right`). Use `--no-driver-display` for dashboard-only operation and `--driver-fullscreen` for an entry monitor.
 
-Slot rectangles are tied to the source resolution, camera angle, and whether lens correction is enabled. Re-run the selector after changing any of these. Video files loop automatically during monitoring. Lens correction is disabled by default and uses profiles in `lens_calibration.json`, keyed by source (for example `camera:1`).
+Slot ROI coordinates are tied to the source resolution, camera angle, and whether lens correction is enabled. Re-run the selector after changing any of these. Video files loop automatically during monitoring. Lens correction is disabled by default and uses profiles in `lens_calibration.json`, keyed by source (for example `camera:1`).
 
 ## Development Notes
 

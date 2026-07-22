@@ -117,7 +117,7 @@ Relative video paths are checked from the current directory, project root, and `
 
 ## Select Parking Slots
 
-The selector opens the first frame from the configured source and loads existing slots. Click two opposite corners to create each rectangle.
+The selector opens the first frame from the configured source and loads existing slots. Click the four corners of each parking space in order (clockwise or counter-clockwise) to create its four-point ROI. Existing two-corner rectangle entries remain supported.
 
 - `S`: save slots and their IDs to `parking_slots.json`
 - `U` or `Backspace`: undo the pending point or most recently added slot
@@ -132,9 +132,9 @@ python slots_selection_section.py
 
 ## Detection Modes
 
-**Traditional** converts each frame to an adaptive binary image and compares the white-pixel count inside each parking rectangle with the threshold. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
+**Traditional** converts each frame to an adaptive binary image and compares the white-pixel count inside each parking ROI with the threshold. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
 
-**AI-Powered** runs YOLO on each parking-slot crop and marks the slot occupied when a supported vehicle class is detected with sufficient confidence. The model path is resolved from the project root, so the application can be started from another working directory.
+**AI-Powered** runs YOLO on each parking-slot bounding crop and marks the slot occupied when a supported vehicle detection has its center inside the configured ROI. The model path is resolved from the project root, so the application can be started from another working directory.
 
 Slot status is smoothed over three consistent frames by default. This prevents a single noisy frame from immediately creating an enter or leave event.
 
