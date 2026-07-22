@@ -57,7 +57,7 @@ python main.py --autostart --driver-fullscreen --driver-entry left
 python main.py --autostart --driver-snap-to-grid --driver-grid-size 40
 ```
 
-Supported entrance positions are `bottom`, `top`, `left`, and `right`. The display recommends the nearest confirmed available slot and draws an aisle route from the configured entrance. All rendered parking bays use a consistent 5:2 horizontal rectangle size on a 40px visible grid. Drag any rectangle in the driver window to reposition it; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Press `R` in the dashboard to reset the driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
+Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Define Road Routes** in the admin dashboard (or press `V`) to click the connected road points used for driver guidance. Press `N` to finish each road, then `S` to save. The display finds the nearest confirmed available slot and highlights the shortest connected road path from the configured entrance. Road endpoints must meet exactly to form intersections. All rendered parking bays use a consistent 5:2 horizontal rectangle size on a 40px visible grid. Drag any rectangle in the driver window to reposition it; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Press `R` in the dashboard to reset the driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
 
 Start without the driver window when only the admin dashboard is needed:
 
@@ -104,12 +104,14 @@ Relative video paths are checked from the current directory, project root, and `
 
 - **Start Camera**: opens or restarts the configured source
 - **Select Slots**: pauses monitoring, opens the slot selection tool, then automatically resumes the active source when it closes
+- **Roads**: pauses monitoring and opens the road-network editor; click road points, press `N` to finish each connected road, and `S` to save
 - **Switch Engine**: changes between Traditional and AI-Powered detection
 - **- / +**: changes the traditional threshold by 25
 - **Threshold value**: opens exact numeric input
 - **Recent Events scrollbar**: use the mouse wheel or click the scrollbar to browse older events
 - `M`: switch detection engine
 - `S`: open slot selection
+- `V`: open road-network selection
 - `D`: close or reopen the separate driver display
 - `L`: toggle optional lens correction
 - `+` / `-`: adjust threshold

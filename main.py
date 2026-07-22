@@ -18,6 +18,7 @@ try:
         ACTION_CAMERA_2,
         ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
         ACTION_SELECT,
+        ACTION_SELECT_ROADS,
         ACTION_SOURCE_MENU,
         ACTION_START,
         ACTION_THRESHOLD,
@@ -38,6 +39,7 @@ try:
         DriverDisplayRenderer,
         WINDOW_NAME as DRIVER_WINDOW_NAME,
     )
+    from .routes import load_routes
 except ImportError:
     from analytics import ParkingAnalytics
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
@@ -48,6 +50,7 @@ except ImportError:
         ACTION_CAMERA_2,
         ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
         ACTION_SELECT,
+        ACTION_SELECT_ROADS,
         ACTION_SOURCE_MENU,
         ACTION_START,
         ACTION_THRESHOLD,
@@ -64,11 +67,13 @@ except ImportError:
         traditional_stats,
     )
     from driver_display import ENTRY_SIDES, DriverDisplayRenderer, WINDOW_NAME as DRIVER_WINDOW_NAME
+    from routes import load_routes
 
 
 BASE_DIR = Path(__file__).resolve().parent
 JSON_PATH = BASE_DIR / "parking_slots.json"
 DRIVER_LAYOUT_PATH = BASE_DIR / "driver_layout.json"
+ROUTES_PATH = BASE_DIR / "parking_routes.json"
 DEFAULT_LENS_CALIBRATION_PATH = BASE_DIR / "lens_calibration.json"
 WINDOW_NAME = "Smart Parking Admin Dashboard"
 DEFAULT_THRESHOLD = 650
@@ -110,6 +115,7 @@ class SmartParkingApp:
             driver_grid_size,
         )
         self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
+        self.driver_display.set_routes(load_routes(ROUTES_PATH))
         self.results = self.analytics.snapshot(self.slots)
         self.traditional_results = []
         self.current_frame = None
@@ -185,6 +191,30 @@ class SmartParkingApp:
             if selector_completed:
                 self.start_camera()
 
+    def select_roads(self):
+        self.camera.release()
+        self.current_frame = None
+        selector_path = BASE_DIR / "roads_selection_section.py"
+        selector_completed = False
+        try:
+            command = [
+                sys.executable,
+                str(selector_path),
+                str(self.camera.source),
+                "--lens-calibration",
+                str(self.lens_calibration_path),
+            ]
+            if self.lens_correction.enabled:
+                command.append("--undistort")
+            subprocess.run(command, check=True)
+            selector_completed = True
+        except subprocess.CalledProcessError as exc:
+            self.analytics.add_event(datetime.now(), f"Road selector failed ({exc.returncode})")
+        finally:
+            self.driver_display.set_routes(load_routes(ROUTES_PATH))
+            if selector_completed:
+                self.start_camera()
+
     def switch_mode(self):
         self.active_mode = MODE_AI if self.active_mode == MODE_TRADITIONAL else MODE_TRADITIONAL
         self.analytics.add_event(datetime.now(), f"Engine: {self.active_mode}")
@@ -235,6 +265,8 @@ class SmartParkingApp:
             self.start_camera()
         elif action == ACTION_SELECT:
             self.select_slots()
+        elif action == ACTION_SELECT_ROADS:
+            self.select_roads()
         elif action == ACTION_MODE:
             self.switch_mode()
         elif action == ACTION_THRESHOLD:
@@ -395,6 +427,8 @@ class SmartParkingApp:
             self.switch_mode()
         elif key == ord("s"):
             self.select_slots()
+        elif key == ord("v"):
+            self.select_roads()
         elif key == ord("d"):
             if self.driver_window_visible:
                 self.close_driver_window()

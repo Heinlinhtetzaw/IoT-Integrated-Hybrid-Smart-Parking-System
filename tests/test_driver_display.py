@@ -68,6 +68,39 @@ class DriverDisplayGridTests(unittest.TestCase):
 
         self.assertEqual(renderer._choose_recommended_slot(slots, results, True), recommended_slot)
 
+    def test_render_highlights_nearest_slot_without_a_route(self):
+        slots = [
+            {"id": "P1", "x": 0, "y": 0, "w": 50, "h": 50},
+            {"id": "P2", "x": 100, "y": 100, "w": 50, "h": 50},
+        ]
+        results = [
+            {"slot_id": "P1", "occupied": True},
+            {"slot_id": "P2", "occupied": False},
+        ]
+        renderer = DriverDisplayRenderer(entry_side="bottom")
+
+        renderer.render(slots, results, camera_running=True)
+
+        self.assertEqual(renderer.recommended_slot_id, "P2")
+        self.assertFalse(hasattr(renderer, "route_points"))
+
+    def test_render_draws_guidance_over_the_authored_road_network(self):
+        slots = [
+            {"id": "P1", "x": 0, "y": 0, "w": 50, "h": 50},
+            {"id": "P2", "x": 100, "y": 100, "w": 50, "h": 50},
+        ]
+        results = [
+            {"slot_id": "P1", "occupied": True},
+            {"slot_id": "P2", "occupied": False},
+        ]
+        renderer = DriverDisplayRenderer(entry_side="bottom")
+        renderer.set_routes([[[50, 150], [50, 100], [125, 100]]])
+
+        renderer.render(slots, results, camera_running=True)
+
+        self.assertEqual(renderer.guidance_path[0], renderer._entry_point())
+        self.assertEqual(renderer.guidance_path[-1], renderer.slot_centers["P2"])
+        self.assertGreaterEqual(len(renderer.guidance_path), 4)
 
 if __name__ == "__main__":
     unittest.main()

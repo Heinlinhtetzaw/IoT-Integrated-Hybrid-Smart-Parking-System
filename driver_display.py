@@ -1,4 +1,5 @@
 import json
+import heapq
 import math
 from pathlib import Path
 
@@ -70,11 +71,21 @@ class DriverDisplayRenderer:
         self.slot_centers = {}
         self.distance_centers = {}
         self.recommended_slot_id = None
-        self.route_points = []
+        self.routes = []
+        self.map_routes = []
+        self.guidance_path = []
         self.map_bounds = (52, 108, self.width - 52, self.height - 82)
         self.grid_origin = None
         self.grid_step = self.grid_size
         self.position_overrides = {}
+
+    def set_routes(self, routes):
+        """Set camera-space road polylines authored by the administrator."""
+        self.routes = [
+            [tuple(point) for point in route]
+            for route in routes
+            if isinstance(route, (list, tuple)) and len(route) >= 2
+        ]
 
     def render(self, slots, results, camera_running):
         canvas = np.full((self.height, self.width, 3), BACKGROUND, dtype=np.uint8)
@@ -102,7 +113,7 @@ class DriverDisplayRenderer:
                 for result in results
                 if not result["occupied"] and not result.get("stabilizing")
             )
-            summary = f"GO TO {self.recommended_slot_id}   AVAILABLE {available}/{len(results)}"
+            summary = f"FOLLOW ROAD TO {self.recommended_slot_id}   AVAILABLE {available}/{len(results)}"
             summary_color = AVAILABLE
 
         summary_scale = min(0.64, self.width / 1400)
@@ -116,6 +127,8 @@ class DriverDisplayRenderer:
         self.slot_rects = {}
         self.slot_centers = {}
         self.distance_centers = {}
+        self.map_routes = []
+        self.guidance_path = []
         self.grid_origin = None
         self.grid_step = self.grid_size
         left, top, right, bottom = self.map_bounds
@@ -162,6 +175,17 @@ class DriverDisplayRenderer:
                 center_x + half_width,
                 center_y + half_height,
             )
+
+        self.map_routes = [
+            [
+                (
+                    int(left + 24 + (float(x) - source_left) / source_width * max(1, map_width - 48)),
+                    int(top + 24 + (float(y) - source_top) / source_height * max(1, map_height - 48)),
+                )
+                for x, y in route
+            ]
+            for route in self.routes
+        ]
 
     def _clamp_centers_to_map(self, slot_size):
         left, top, right, bottom = self.map_bounds
@@ -322,6 +346,7 @@ class DriverDisplayRenderer:
         cv2.rectangle(canvas, (left, top), (right, bottom), MAP_LINE, 1, cv2.LINE_AA)
         self._draw_grid(canvas)
         self._draw_aisle(canvas)
+        self._draw_road_network(canvas)
 
         if not slots:
             _centered_text(
@@ -335,13 +360,9 @@ class DriverDisplayRenderer:
             )
             return
 
-        if self.recommended_slot_id is not None:
-            self._draw_route(canvas, self.slot_centers[self.recommended_slot_id])
-        else:
-            self.route_points = []
-        self._draw_entry(canvas)
-
         result_by_id = {result["slot_id"]: result for result in results}
+        self.guidance_path = self._guidance_path(self.recommended_slot_id)
+        self._draw_guidance_path(canvas)
         for index, slot in enumerate(slots):
             current_id = slot_id(slot, index)
             rect = self.slot_rects[current_id]
@@ -377,6 +398,8 @@ class DriverDisplayRenderer:
                 max(1, border_width // 2),
             )
 
+        self._draw_entry(canvas)
+
     def _draw_grid(self, canvas):
         left, top, right, bottom = self.map_bounds
         origin_x, origin_y = self.grid_origin or (left, top)
@@ -405,6 +428,59 @@ class DriverDisplayRenderer:
             end = (right - 10, (top + bottom) // 2)
         self._dashed_line(canvas, start, end, MAP_LINE)
 
+    def _draw_road_network(self, canvas):
+        for route in self.map_routes:
+            if len(route) >= 2:
+                cv2.polylines(canvas, [np.array(route, dtype=np.int32)], False, (53, 69, 59), 3, cv2.LINE_AA)
+
+    def _guidance_path(self, target_id):
+        if target_id is None or not self.map_routes:
+            return []
+        graph = {}
+        for route in self.map_routes:
+            for first, second in zip(route, route[1:]):
+                distance = math.dist(first, second)
+                graph.setdefault(first, []).append((second, distance))
+                graph.setdefault(second, []).append((first, distance))
+        if not graph:
+            return []
+
+        nodes = list(graph)
+        entry = self._entry_point()
+        target = self.slot_centers[target_id]
+        start = min(nodes, key=lambda node: math.dist(entry, node))
+        end = min(nodes, key=lambda node: math.dist(target, node))
+        distances = {start: 0.0}
+        previous = {}
+        queue = [(0.0, start)]
+        while queue:
+            distance, node = heapq.heappop(queue)
+            if node == end:
+                break
+            if distance != distances.get(node):
+                continue
+            for neighbor, weight in graph[node]:
+                candidate = distance + weight
+                if candidate < distances.get(neighbor, float("inf")):
+                    distances[neighbor] = candidate
+                    previous[neighbor] = node
+                    heapq.heappush(queue, (candidate, neighbor))
+        if end not in distances:
+            return []
+
+        path = [end]
+        while path[-1] != start:
+            path.append(previous[path[-1]])
+        path.reverse()
+        return [entry, *path, target]
+
+    def _draw_guidance_path(self, canvas):
+        if len(self.guidance_path) < 2:
+            return
+        for start, end in zip(self.guidance_path, self.guidance_path[1:]):
+            cv2.line(canvas, start, end, (20, 25, 22), 8, cv2.LINE_AA)
+            cv2.arrowedLine(canvas, start, end, GUIDE, 4, cv2.LINE_AA, tipLength=0.14)
+
     @staticmethod
     def _dashed_line(canvas, start, end, color):
         length = int(math.dist(start, end))
@@ -424,34 +500,18 @@ class DriverDisplayRenderer:
             )
             cv2.line(canvas, point1, point2, color, 1, cv2.LINE_AA)
 
-    def _draw_route(self, canvas, target):
-        entry = self._entry_point()
-        if self.entry_side in ("bottom", "top"):
-            turn = (entry[0], target[1])
-        else:
-            turn = (target[0], entry[1])
-        points = [entry]
-        if turn != entry and turn != target:
-            points.append(turn)
-        if target != points[-1]:
-            points.append(target)
-        self.route_points = points
-
-        segments = [
-            (points[index], points[index + 1])
-            for index in range(len(points) - 1)
-            if points[index] != points[index + 1]
-        ]
-        for start, end in segments[:-1]:
-            cv2.line(canvas, start, end, (20, 25, 22), 8, cv2.LINE_AA)
-            cv2.line(canvas, start, end, GUIDE, 4, cv2.LINE_AA)
-        if segments:
-            start, end = segments[-1]
-            cv2.line(canvas, start, end, (20, 25, 22), 8, cv2.LINE_AA)
-            cv2.arrowedLine(canvas, start, end, GUIDE, 4, cv2.LINE_AA, tipLength=0.16)
-
     def _draw_entry(self, canvas):
         entry_x, entry_y = self._entry_point()
+        direction = {
+            "top": (0, 1),
+            "left": (1, 0),
+            "right": (-1, 0),
+            "bottom": (0, -1),
+        }[self.entry_side]
+        arrow_start = (entry_x - direction[0] * 28, entry_y - direction[1] * 28)
+        arrow_end = (entry_x + direction[0] * 18, entry_y + direction[1] * 18)
+        cv2.arrowedLine(canvas, arrow_start, arrow_end, GUIDE, 4, cv2.LINE_AA, tipLength=0.28)
+        cv2.circle(canvas, (entry_x, entry_y), 14, (20, 25, 22), -1, cv2.LINE_AA)
         cv2.circle(canvas, (entry_x, entry_y), 10, GUIDE, -1, cv2.LINE_AA)
         label_position = {
             "top": (entry_x - 23, entry_y + 27),
@@ -459,7 +519,7 @@ class DriverDisplayRenderer:
             "right": (entry_x - 66, entry_y + 5),
             "bottom": (entry_x - 23, entry_y - 16),
         }[self.entry_side]
-        _put_text(canvas, "ENTRY", label_position, 0.4, GUIDE, 1)
+        _put_text(canvas, "ENTRY", label_position, 0.55, GUIDE, 2)
 
     @staticmethod
     def _status_colors(result, camera_running):
@@ -477,7 +537,7 @@ class DriverDisplayRenderer:
             (AVAILABLE, "AVAILABLE"),
             (OCCUPIED, "OCCUPIED"),
             (CHECKING, "CHECKING"),
-            (GUIDE, "ROUTE"),
+            (GUIDE, "GUIDANCE"),
         )
         item_width = (self.width - 84) / len(legend)
         for index, (color, label) in enumerate(legend):

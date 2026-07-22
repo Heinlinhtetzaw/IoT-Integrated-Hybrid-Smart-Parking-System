@@ -11,6 +11,7 @@ except ImportError:
 
 ACTION_START = "start_camera"
 ACTION_SELECT = "select_slots"
+ACTION_SELECT_ROADS = "select_roads"
 ACTION_MODE = "switch_mode"
 ACTION_THRESHOLD = "input_threshold"
 ACTION_THRESHOLD_DOWN = "threshold_down"
@@ -290,16 +291,19 @@ class DashboardRenderer:
         bottom,
     ):
         _put_text(canvas, "CONTROLS", (left + 12, top + 27), 0.47, TEXT, 1)
-        gap = 8
+        gap = 6
         button_top = top + 41
-        half = (right - left - 36 - gap) // 2
-        self._button(canvas, ACTION_START, "START CAMERA", (left + 12, button_top, left + 12 + half, button_top + 30))
+        button_left = left + 12
+        button_right = right - 12
+        third = (button_right - button_left - gap * 2) // 3
+        self._button(canvas, ACTION_START, "START", (button_left, button_top, button_left + third, button_top + 30))
         self._button(
             canvas,
             ACTION_SELECT,
-            "SELECT SLOTS",
-            (left + 20 + half, button_top, right - 12, button_top + 30),
+            "SLOTS",
+            (button_left + third + gap, button_top, button_left + third * 2 + gap, button_top + 30),
         )
+        self._button(canvas, ACTION_SELECT_ROADS, "ROADS", (button_left + (third + gap) * 2, button_top, button_right, button_top + 30), CYAN)
         self._button(canvas, ACTION_MODE, f"SWITCH TO {'AI' if active_mode == 'Traditional' else 'TRADITIONAL'}", (left + 12, button_top + 38, right - 12, button_top + 68), AMBER)
 
         yolo_text = "YOLO READY" if yolo_available else "YOLO OFFLINE"
