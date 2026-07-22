@@ -4,6 +4,39 @@ import json
 from pathlib import Path
 
 
+def route_endpoints(routes):
+    """Return the valid start and end points from a collection of routes."""
+    endpoints = []
+    for route in routes:
+        if isinstance(route, (list, tuple)) and len(route) >= 2:
+            try:
+                endpoints.extend((tuple(route[0]), tuple(route[-1])))
+            except (IndexError, TypeError):
+                continue
+    return endpoints
+
+
+def snap_to_route_endpoint(point, routes, radius=18):
+    """Snap a point to the nearest saved road endpoint within ``radius`` pixels."""
+    try:
+        x, y = int(point[0]), int(point[1])
+    except (IndexError, TypeError, ValueError):
+        return None
+
+    radius_squared = max(0, int(radius)) ** 2
+    candidates = [
+        (int(endpoint[0]), int(endpoint[1]))
+        for endpoint in route_endpoints(routes)
+        if isinstance(endpoint, (list, tuple)) and len(endpoint) >= 2
+    ]
+    if not candidates:
+        return x, y
+    closest = min(candidates, key=lambda endpoint: (endpoint[0] - x) ** 2 + (endpoint[1] - y) ** 2)
+    if (closest[0] - x) ** 2 + (closest[1] - y) ** 2 <= radius_squared:
+        return closest
+    return x, y
+
+
 def normalize_routes(raw_routes):
     routes = []
     if not isinstance(raw_routes, list):

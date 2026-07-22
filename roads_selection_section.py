@@ -8,12 +8,12 @@ try:
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from .detection import load_slots, slot_points
     from .lens_correction import LensCorrection
-    from .routes import load_routes, save_routes
+    from .routes import load_routes, save_routes, snap_to_route_endpoint
 except ImportError:
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from detection import load_slots, slot_points
     from lens_correction import LensCorrection
-    from routes import load_routes, save_routes
+    from routes import load_routes, save_routes, snap_to_route_endpoint
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -21,6 +21,8 @@ ROUTES_PATH = BASE_DIR / "parking_routes.json"
 SLOTS_PATH = BASE_DIR / "parking_slots.json"
 WINDOW_NAME = "Define Parking Roads"
 ROAD_COLOR = (255, 180, 40)
+ROAD_NODE_COLOR = (85, 240, 255)
+SNAP_RADIUS = 18
 
 
 class RoadSelector:
@@ -32,6 +34,8 @@ class RoadSelector:
         self.slots = load_slots(SLOTS_PATH)
         self.routes = load_routes(ROUTES_PATH)
         self.current_route = []
+        self.hover_point = None
+        self.hover_snapped = False
 
     def open(self):
         if not self.camera.open():
@@ -51,14 +55,42 @@ class RoadSelector:
             cv2.polylines(self.image, [np.array(slot_points(slot), dtype=np.int32)], True, (70, 220, 110), 1)
         for route in self.routes:
             cv2.polylines(self.image, [np.array(route, dtype=np.int32)], False, ROAD_COLOR, 3, cv2.LINE_AA)
+            for point in (tuple(route[0]), tuple(route[-1])):
+                cv2.circle(self.image, point, 5, ROAD_NODE_COLOR, -1, cv2.LINE_AA)
         if self.current_route:
             cv2.polylines(self.image, [np.array(self.current_route, dtype=np.int32)], False, ROAD_COLOR, 3, cv2.LINE_AA)
             for point in self.current_route:
                 cv2.circle(self.image, point, 5, ROAD_COLOR, -1, cv2.LINE_AA)
+        if self.hover_point is not None:
+            color = ROAD_NODE_COLOR if self.hover_snapped else ROAD_COLOR
+            cv2.circle(self.image, self.hover_point, 8, color, 2, cv2.LINE_AA)
+        self._draw_help()
+
+    def _draw_help(self):
+        height, width = self.image.shape[:2]
+        panel_bottom = min(height - 12, 94)
+        overlay = self.image.copy()
+        cv2.rectangle(overlay, (12, 12), (min(width - 12, 770), panel_bottom), (14, 22, 18), -1)
+        cv2.addWeighted(overlay, 0.84, self.image, 0.16, 0, self.image)
+        cv2.putText(self.image, "DEFINE PARKING ROADS", (24, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (235, 245, 238), 2, cv2.LINE_AA)
+        cv2.putText(self.image, "Click road points  |  Cyan ring = endpoint snap", (24, 62), cv2.FONT_HERSHEY_SIMPLEX, 0.46, (185, 205, 190), 1, cv2.LINE_AA)
+        cv2.putText(self.image, "N finish route  S save  U undo  R reset  Q cancel", (24, 83), cv2.FONT_HERSHEY_SIMPLEX, 0.43, (185, 205, 190), 1, cv2.LINE_AA)
+
+    def _snapped_point(self, x, y):
+        point = snap_to_route_endpoint((x, y), self.routes, SNAP_RADIUS)
+        return point, point != (x, y)
 
     def on_mouse(self, event, x, y, flags, param):
         if event == cv2.EVENT_LBUTTONDOWN:
-            self.current_route.append((x, y))
+            point, snapped = self._snapped_point(x, y)
+            if self.current_route and point == self.current_route[-1]:
+                return
+            self.current_route.append(point)
+            self.hover_point = point
+            self.hover_snapped = snapped
+            self.redraw()
+        elif event == cv2.EVENT_MOUSEMOVE:
+            self.hover_point, self.hover_snapped = self._snapped_point(x, y)
             self.redraw()
 
     def finish_route(self):
@@ -68,7 +100,7 @@ class RoadSelector:
         self.routes.append([[x, y] for x, y in self.current_route])
         self.current_route = []
         self.redraw()
-        print("Road route added. Start another route or press S to save.")
+        print("Road route added. Endpoints snap automatically within 18 pixels; start another route or press S to save.")
 
     def undo(self):
         if self.current_route:
@@ -91,7 +123,7 @@ class RoadSelector:
             return 1
         cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
         cv2.setMouseCallback(WINDOW_NAME, self.on_mouse)
-        print("Click ordered points along each drivable road. N: next road | S: save | U/Backspace: undo | R: reset | Q/Esc: quit")
+        print("Click ordered points along each drivable road. Nearby cyan endpoints snap automatically. N: next road | S: save | U/Backspace: undo | R: reset | Q/Esc: quit")
         try:
             while True:
                 cv2.imshow(WINDOW_NAME, self.image)
