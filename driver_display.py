@@ -1,5 +1,4 @@
 import json
-import heapq
 import math
 from pathlib import Path
 
@@ -7,13 +6,14 @@ import cv2
 import numpy as np
 
 try:
-    from .detection import slot_id
+    from .detection import slot_id, slot_points
 except ImportError:
-    from detection import slot_id
+    from detection import slot_id, slot_points
 
 
 WINDOW_NAME = "Driver Parking Guidance Display"
 ENTRY_SIDES = ("bottom", "top", "left", "right")
+LAYOUT_MODES = ("custom", "camera")
 
 BACKGROUND = (3, 5, 4)
 PANEL = (8, 12, 10)
@@ -61,13 +61,23 @@ def _centered_text(image, text, center, max_width, scale, color, thickness=2):
 
 
 class DriverDisplayRenderer:
-    def __init__(self, width=900, height=600, entry_side="bottom", snap_to_grid=False, grid_size=DEFAULT_GRID_SIZE):
+    def __init__(
+        self,
+        width=900,
+        height=600,
+        entry_side="bottom",
+        snap_to_grid=False,
+        grid_size=DEFAULT_GRID_SIZE,
+        layout_mode="custom",
+    ):
         self.width = max(640, int(width))
         self.height = max(420, int(height))
         self.entry_side = entry_side if entry_side in ENTRY_SIDES else "bottom"
         self.snap_to_grid = snap_to_grid
         self.grid_size = max(MIN_GRID_SIZE, int(grid_size))
+        self.layout_mode = layout_mode if layout_mode in LAYOUT_MODES else "custom"
         self.slot_rects = {}
+        self.slot_polygons = {}
         self.slot_centers = {}
         self.distance_centers = {}
         self.recommended_slot_id = None
@@ -78,6 +88,8 @@ class DriverDisplayRenderer:
         self.grid_origin = None
         self.grid_step = self.grid_size
         self.position_overrides = {}
+        self.camera_frame = None
+        self.active_map_bounds = self.map_bounds
 
     def set_routes(self, routes):
         """Set camera-space road polylines authored by the administrator."""
@@ -87,7 +99,8 @@ class DriverDisplayRenderer:
             if isinstance(route, (list, tuple)) and len(route) >= 2
         ]
 
-    def render(self, slots, results, camera_running):
+    def render(self, slots, results, camera_running, camera_frame=None):
+        self.camera_frame = camera_frame if self.layout_mode == "camera" else None
         canvas = np.full((self.height, self.width, 3), BACKGROUND, dtype=np.uint8)
         cv2.rectangle(canvas, (18, 18), (self.width - 19, self.height - 19), PANEL, -1)
         self._build_layout(slots)
@@ -120,20 +133,32 @@ class DriverDisplayRenderer:
         size = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, summary_scale, 2)[0]
         _put_text(canvas, summary, (self.width - 42 - size[0], 64), summary_scale, summary_color, 2)
         cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 2, cv2.LINE_AA)
-        if self.snap_to_grid:
-            _put_text(canvas, f"GRID ALIGN {self.grid_size}px", (42, 102), 0.38, MUTED, 1)
+        if self.layout_mode == "camera":
+            _put_text(canvas, "CAMERA OVERLAY  |  O: CUSTOM LAYOUT", (42, 102), 0.38, MUTED, 1)
+        elif self.snap_to_grid:
+            _put_text(canvas, f"CUSTOM GRID {self.grid_size}px  |  O: CAMERA OVERLAY", (42, 102), 0.38, MUTED, 1)
+        else:
+            _put_text(canvas, "CUSTOM LAYOUT  |  O: CAMERA OVERLAY", (42, 102), 0.38, MUTED, 1)
 
     def _build_layout(self, slots):
         self.slot_rects = {}
+        self.slot_polygons = {}
         self.slot_centers = {}
         self.distance_centers = {}
         self.map_routes = []
         self.guidance_path = []
         self.grid_origin = None
         self.grid_step = self.grid_size
-        left, top, right, bottom = self.map_bounds
+        self.active_map_bounds = self.map_bounds
         if not slots:
             return
+
+        if self.layout_mode == "camera":
+            self._build_camera_overlay_layout(slots)
+            return
+
+        self.active_map_bounds = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
 
         source_left = min(float(slot["x"]) for slot in slots)
         source_top = min(float(slot["y"]) for slot in slots)
@@ -175,6 +200,15 @@ class DriverDisplayRenderer:
                 center_x + half_width,
                 center_y + half_height,
             )
+            self.slot_polygons[current_id] = np.array(
+                [
+                    (center_x - half_width, center_y - half_height),
+                    (center_x + half_width, center_y - half_height),
+                    (center_x + half_width, center_y + half_height),
+                    (center_x - half_width, center_y + half_height),
+                ],
+                dtype=np.int32,
+            )
 
         self.map_routes = [
             [
@@ -187,8 +221,43 @@ class DriverDisplayRenderer:
             for route in self.routes
         ]
 
+    def _build_camera_overlay_layout(self, slots):
+        """Preserve the camera overlay's source-relative slot geometry."""
+        map_left, map_top, map_right, map_bottom = self.map_bounds
+        if self.camera_frame is not None and getattr(self.camera_frame, "ndim", 0) >= 2:
+            source_height, source_width = self.camera_frame.shape[:2]
+        else:
+            source_width = max(float(slot["x"] + slot["w"]) for slot in slots)
+            source_height = max(float(slot["y"] + slot["h"]) for slot in slots)
+
+        scale = min(
+            (map_right - map_left) / max(1.0, source_width),
+            (map_bottom - map_top) / max(1.0, source_height),
+        )
+        viewport_width = int(round(source_width * scale))
+        viewport_height = int(round(source_height * scale))
+        left = map_left + ((map_right - map_left) - viewport_width) // 2
+        top = map_top + ((map_bottom - map_top) - viewport_height) // 2
+        self.active_map_bounds = (left, top, left + viewport_width, top + viewport_height)
+        self.grid_origin = (left, top)
+
+        def transform(point):
+            return int(round(left + point[0] * scale)), int(round(top + point[1] * scale))
+
+        for index, slot in enumerate(slots):
+            current_id = slot_id(slot, index)
+            polygon = np.array([transform(point) for point in slot_points(slot)], dtype=np.int32)
+            self.slot_polygons[current_id] = polygon
+            x, y, width, height = cv2.boundingRect(polygon)
+            self.slot_rects[current_id] = (x, y, x + width, y + height)
+            center = tuple(np.mean(polygon, axis=0).astype(int))
+            self.slot_centers[current_id] = center
+            self.distance_centers[current_id] = center
+
+        self.map_routes = [[transform(point) for point in route] for route in self.routes]
+
     def _clamp_centers_to_map(self, slot_size):
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
         half_width = slot_size[0] // 2
         half_height = slot_size[1] // 2
         for current_id, (center_x, center_y) in self.slot_centers.items():
@@ -217,7 +286,7 @@ class DriverDisplayRenderer:
             occupied.add(snapped)
 
     def _grid_cells(self, slot_size):
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
         slot_width, slot_height = slot_size
         margin_x = slot_width // 2 + 6
         margin_y = slot_height // 2 + 6
@@ -236,6 +305,8 @@ class DriverDisplayRenderer:
         ]
 
     def slot_at(self, x, y):
+        if self.layout_mode == "camera":
+            return None
         for current_id, rect in reversed(list(self.slot_rects.items())):
             if rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]:
                 return current_id
@@ -243,11 +314,13 @@ class DriverDisplayRenderer:
 
     def reposition_slot(self, current_id, x, y):
         """Move one driver-map square without altering its detection region."""
+        if self.layout_mode == "camera":
+            return False
         rect = self.slot_rects.get(current_id)
         if rect is None:
             return False
 
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
         slot_size = rect[2] - rect[0], rect[3] - rect[1]
         half_width = slot_size[0] // 2
         half_height = slot_size[1] // 2
@@ -303,7 +376,7 @@ class DriverDisplayRenderer:
         self.position_overrides = {}
 
     def _standard_slot_size(self):
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
         count = max(1, len(self.slot_centers))
         base_side = min(92, int(min(right - left, bottom - top) / (math.sqrt(count) + 1.8)))
         centers = list(self.slot_centers.values())
@@ -342,10 +415,12 @@ class DriverDisplayRenderer:
         )
 
     def _draw_map(self, canvas, slots, results, camera_running):
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
+        self._draw_camera_background(canvas)
         cv2.rectangle(canvas, (left, top), (right, bottom), MAP_LINE, 1, cv2.LINE_AA)
-        self._draw_grid(canvas)
-        self._draw_aisle(canvas)
+        if self.layout_mode == "custom":
+            self._draw_grid(canvas)
+            self._draw_aisle(canvas)
         self._draw_road_network(canvas)
 
         if not slots:
@@ -366,27 +441,14 @@ class DriverDisplayRenderer:
         for index, slot in enumerate(slots):
             current_id = slot_id(slot, index)
             rect = self.slot_rects[current_id]
+            polygon = self.slot_polygons[current_id]
             border, fill = self._status_colors(result_by_id.get(current_id), camera_running)
-            cv2.rectangle(canvas, (rect[0], rect[1]), (rect[2], rect[3]), fill, -1)
+            cv2.fillPoly(canvas, [polygon], fill)
             border_width = max(1, min(2, (rect[2] - rect[0]) // 80))
-            cv2.rectangle(
-                canvas,
-                (rect[0], rect[1]),
-                (rect[2], rect[3]),
-                border,
-                border_width,
-                cv2.LINE_AA,
-            )
+            cv2.polylines(canvas, [polygon], True, border, border_width, cv2.LINE_AA)
 
             if current_id == self.recommended_slot_id:
-                cv2.rectangle(
-                    canvas,
-                    (rect[0] - 7, rect[1] - 7),
-                    (rect[2] + 7, rect[3] + 7),
-                    GUIDE,
-                    2,
-                    cv2.LINE_AA,
-                )
+                cv2.polylines(canvas, [polygon], True, GUIDE, 4, cv2.LINE_AA)
             center = self.slot_centers[current_id]
             _centered_text(
                 canvas,
@@ -400,8 +462,17 @@ class DriverDisplayRenderer:
 
         self._draw_entry(canvas)
 
+    def _draw_camera_background(self, canvas):
+        if self.layout_mode != "camera" or self.camera_frame is None:
+            return
+        left, top, right, bottom = self.active_map_bounds
+        if right <= left or bottom <= top:
+            return
+        frame = cv2.resize(self.camera_frame, (right - left, bottom - top), interpolation=cv2.INTER_AREA)
+        canvas[top:bottom, left:right] = cv2.addWeighted(frame, 0.46, canvas[top:bottom, left:right], 0.54, 0)
+
     def _draw_grid(self, canvas):
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
         origin_x, origin_y = self.grid_origin or (left, top)
         for x in range(origin_x, right + 1, self.grid_step):
             cv2.line(canvas, (x, top), (x, bottom), GRID, 1)
@@ -409,7 +480,7 @@ class DriverDisplayRenderer:
             cv2.line(canvas, (left, y), (right, y), GRID, 1)
 
     def _entry_point(self):
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
         if self.entry_side == "top":
             return ((left + right) // 2, top)
         if self.entry_side == "left":
@@ -419,7 +490,7 @@ class DriverDisplayRenderer:
         return ((left + right) // 2, bottom)
 
     def _draw_aisle(self, canvas):
-        left, top, right, bottom = self.map_bounds
+        left, top, right, bottom = self.active_map_bounds
         if self.entry_side in ("bottom", "top"):
             start = ((left + right) // 2, top + 10)
             end = ((left + right) // 2, bottom - 10)
@@ -434,45 +505,22 @@ class DriverDisplayRenderer:
                 cv2.polylines(canvas, [np.array(route, dtype=np.int32)], False, (53, 69, 59), 3, cv2.LINE_AA)
 
     def _guidance_path(self, target_id):
-        if target_id is None or not self.map_routes:
-            return []
-        graph = {}
-        for route in self.map_routes:
-            for first, second in zip(route, route[1:]):
-                distance = math.dist(first, second)
-                graph.setdefault(first, []).append((second, distance))
-                graph.setdefault(second, []).append((first, distance))
-        if not graph:
-            return []
+        """Build a direct aisle-then-bay route for the recommended slot.
 
-        nodes = list(graph)
+        The first leg stays on the central aisle that begins at the entry. The
+        second leg is perpendicular to that aisle, so every route has at most
+        one turn instead of following arbitrary road polyline segments.
+        """
+        if target_id is None or target_id not in self.slot_centers:
+            return []
         entry = self._entry_point()
         target = self.slot_centers[target_id]
-        start = min(nodes, key=lambda node: math.dist(entry, node))
-        end = min(nodes, key=lambda node: math.dist(target, node))
-        distances = {start: 0.0}
-        previous = {}
-        queue = [(0.0, start)]
-        while queue:
-            distance, node = heapq.heappop(queue)
-            if node == end:
-                break
-            if distance != distances.get(node):
-                continue
-            for neighbor, weight in graph[node]:
-                candidate = distance + weight
-                if candidate < distances.get(neighbor, float("inf")):
-                    distances[neighbor] = candidate
-                    previous[neighbor] = node
-                    heapq.heappush(queue, (candidate, neighbor))
-        if end not in distances:
-            return []
+        if self.entry_side in ("bottom", "top"):
+            turn = (entry[0], target[1])
+        else:
+            turn = (target[0], entry[1])
 
-        path = [end]
-        while path[-1] != start:
-            path.append(previous[path[-1]])
-        path.reverse()
-        return [entry, *path, target]
+        return [entry, target] if turn == entry or turn == target else [entry, turn, target]
 
     def _draw_guidance_path(self, canvas):
         if len(self.guidance_path) < 2:

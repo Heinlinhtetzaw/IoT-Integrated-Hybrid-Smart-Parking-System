@@ -36,6 +36,7 @@ try:
     )
     from .driver_display import (
         ENTRY_SIDES,
+        LAYOUT_MODES,
         DriverDisplayRenderer,
         WINDOW_NAME as DRIVER_WINDOW_NAME,
     )
@@ -66,7 +67,7 @@ except ImportError:
         load_slots,
         traditional_stats,
     )
-    from driver_display import ENTRY_SIDES, DriverDisplayRenderer, WINDOW_NAME as DRIVER_WINDOW_NAME
+    from driver_display import ENTRY_SIDES, LAYOUT_MODES, DriverDisplayRenderer, WINDOW_NAME as DRIVER_WINDOW_NAME
     from routes import load_routes
 
 
@@ -93,6 +94,7 @@ class SmartParkingApp:
         driver_entry="bottom",
         driver_snap_to_grid=False,
         driver_grid_size=40,
+        driver_layout="custom",
         lens_correction=False,
         lens_calibration_path=DEFAULT_LENS_CALIBRATION_PATH,
     ):
@@ -113,6 +115,7 @@ class SmartParkingApp:
             driver_entry,
             driver_snap_to_grid,
             driver_grid_size,
+            driver_layout,
         )
         self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
         self.driver_display.set_routes(load_routes(ROUTES_PATH))
@@ -219,6 +222,13 @@ class SmartParkingApp:
         self.active_mode = MODE_AI if self.active_mode == MODE_TRADITIONAL else MODE_TRADITIONAL
         self.analytics.add_event(datetime.now(), f"Engine: {self.active_mode}")
         print(f"Active detection engine: {self.active_mode}")
+
+    def toggle_driver_layout(self):
+        current_index = LAYOUT_MODES.index(self.driver_display.layout_mode)
+        self.driver_display.layout_mode = LAYOUT_MODES[(current_index + 1) % len(LAYOUT_MODES)]
+        label = self.driver_display.layout_mode.upper()
+        self.analytics.add_event(datetime.now(), f"Driver layout: {label}")
+        print(f"Driver layout: {label}")
 
     def toggle_lens_correction(self):
         self.lens_correction.set_enabled(not self.lens_correction.enabled)
@@ -346,6 +356,7 @@ class SmartParkingApp:
             slots=self.slots,
             results=self.results,
             camera_running=self.camera.is_opened,
+            camera_frame=self.current_frame,
         )
 
     def open_driver_window(self):
@@ -438,6 +449,8 @@ class SmartParkingApp:
             self.driver_display.snap_to_grid = not self.driver_display.snap_to_grid
             state = "enabled" if self.driver_display.snap_to_grid else "disabled"
             print(f"Driver display grid alignment {state}.")
+        elif key == ord("o"):
+            self.toggle_driver_layout()
         elif key == ord("r"):
             self.driver_display.reset_positions()
             self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
@@ -473,6 +486,12 @@ def build_parser():
         type=int,
         default=40,
         help="Driver-map grid spacing in pixels (default: 40)",
+    )
+    parser.add_argument(
+        "--driver-layout",
+        choices=LAYOUT_MODES,
+        default="custom",
+        help="Driver layout: custom draggable bays or camera-matched slot overlay",
     )
     parser.add_argument(
         "--driver-entry",
@@ -517,6 +536,7 @@ def main():
         driver_entry=args.driver_entry,
         driver_snap_to_grid=args.driver_snap_to_grid,
         driver_grid_size=args.driver_grid_size,
+        driver_layout=args.driver_layout,
         lens_correction=args.undistort,
         lens_calibration_path=args.lens_calibration,
     )

@@ -2,6 +2,8 @@ import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
+import numpy as np
+
 from driver_display import DriverDisplayRenderer
 
 
@@ -84,7 +86,7 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertEqual(renderer.recommended_slot_id, "P2")
         self.assertFalse(hasattr(renderer, "route_points"))
 
-    def test_render_draws_guidance_over_the_authored_road_network(self):
+    def test_render_draws_one_turn_guidance_path_over_the_authored_road_network(self):
         slots = [
             {"id": "P1", "x": 0, "y": 0, "w": 50, "h": 50},
             {"id": "P2", "x": 100, "y": 100, "w": 50, "h": 50},
@@ -100,7 +102,46 @@ class DriverDisplayGridTests(unittest.TestCase):
 
         self.assertEqual(renderer.guidance_path[0], renderer._entry_point())
         self.assertEqual(renderer.guidance_path[-1], renderer.slot_centers["P2"])
-        self.assertGreaterEqual(len(renderer.guidance_path), 4)
+        self.assertEqual(
+            renderer.guidance_path,
+            [
+                renderer._entry_point(),
+                (renderer._entry_point()[0], renderer.slot_centers["P2"][1]),
+                renderer.slot_centers["P2"],
+            ],
+        )
+
+    def test_guidance_path_uses_horizontal_aisle_for_side_entries(self):
+        renderer = DriverDisplayRenderer(entry_side="left")
+        renderer.slot_centers = {"P1": (300, 180)}
+
+        self.assertEqual(
+            renderer._guidance_path("P1"),
+            [
+                renderer._entry_point(),
+                (300, renderer._entry_point()[1]),
+                (300, 180),
+            ],
+        )
+
+    def test_camera_layout_preserves_slot_polygon_geometry_and_disables_dragging(self):
+        slots = [{
+            "id": "P1",
+            "x": 100,
+            "y": 50,
+            "w": 120,
+            "h": 100,
+            "points": [[100, 50], [220, 60], [205, 150], [95, 135]],
+        }]
+        frame = np.zeros((400, 800, 3), dtype=np.uint8)
+        renderer = DriverDisplayRenderer(width=900, height=600, layout_mode="camera")
+
+        renderer.render(slots, [{"slot_id": "P1", "occupied": False}], True, frame)
+
+        polygon = renderer.slot_polygons["P1"]
+        self.assertEqual(renderer.active_map_bounds[2] - renderer.active_map_bounds[0], 796)
+        self.assertEqual(tuple(polygon[1] - polygon[0]), (119, 10))
+        self.assertFalse(renderer.reposition_slot("P1", 500, 300))
 
 if __name__ == "__main__":
     unittest.main()
