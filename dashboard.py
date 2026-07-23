@@ -21,6 +21,13 @@ ACTION_LOAD_VIDEO = "load_video"
 ACTION_CAMERA_1 = "camera_1"
 ACTION_CAMERA_2 = "camera_2"
 ACTION_LENS_CORRECTION = "lens_correction"
+ACTION_GUIDANCE_EDITOR = "guidance_editor"
+ACTION_EDITOR_ENTRY = "editor_entry"
+ACTION_EDITOR_ROAD = "editor_road"
+ACTION_EDITOR_SAVE = "editor_save"
+ACTION_EDITOR_BACK = "editor_back"
+ACTION_EDITOR_CAMERA = "editor_camera"
+ACTION_EDITOR_CUSTOM = "editor_custom"
 
 BG = (12, 13, 14)
 SURFACE = (29, 30, 31)
@@ -189,6 +196,77 @@ class DashboardRenderer:
                 return action
         return None
 
+    def render_guidance_editor(self, frame, slots, routes, entries, current_route, entry_mode, editor_mode="camera", custom_canvas=None):
+        """Render the admin-only road and entry authoring screen."""
+        canvas = custom_canvas.copy() if editor_mode == "custom" and custom_canvas is not None else np.full((self.height, self.width, 3), BG, dtype=np.uint8)
+        self.buttons = {}
+        title = "CUSTOM LAYOUT EDITOR" if editor_mode == "custom" else "CAMERA OVERLAY EDITOR"
+        subtitle = "Arrange driver-display bays; the driver window uses this layout." if editor_mode == "custom" else "Define roads and physical entry points on the camera image."
+        cv2.rectangle(canvas, (24, 22), (self.width - 24, 86), SURFACE, -1)
+        _put_text(canvas, title, (42, 52), 0.75, TEXT, 2)
+        _put_text(canvas, subtitle, (42, 76), 0.42, MUTED, 1)
+        self._button(canvas, ACTION_EDITOR_CAMERA, "CAMERA", (self.width - 286, 36, self.width - 180, 68), CYAN)
+        self._button(canvas, ACTION_EDITOR_CUSTOM, "CUSTOM GRID", (self.width - 168, 36, self.width - 42, 68), AMBER)
+        if editor_mode == "custom":
+            self.editor_image_rect = None
+            self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (self.width - 250, self.height - 88, self.width - 150, self.height - 52), GREEN)
+            self._button(canvas, ACTION_EDITOR_BACK, "BACK", (self.width - 138, self.height - 88, self.width - 42, self.height - 52), LINE)
+            return canvas
+        image_rect = (42, 100, self.width - 42, self.height - 104)
+        x1, y1, x2, y2 = image_rect
+        if frame is None:
+            _put_text(canvas, "START THE CAMERA TO EDIT GUIDANCE", (x1 + 30, y1 + 60), 0.6, AMBER, 1)
+            self.editor_image_rect = None
+        else:
+            source_height, source_width = frame.shape[:2]
+            scale = min((x2 - x1) / source_width, (y2 - y1) / source_height)
+            view_width = int(round(source_width * scale))
+            view_height = int(round(source_height * scale))
+            view_left = x1 + ((x2 - x1) - view_width) // 2
+            view_top = y1 + ((y2 - y1) - view_height) // 2
+            view = cv2.resize(frame, (view_width, view_height), interpolation=cv2.INTER_AREA)
+            canvas[view_top:view_top + view_height, view_left:view_left + view_width] = view
+            self.editor_image_rect = (view_left, view_top, view_left + view_width, view_top + view_height, source_width, source_height)
+
+            def point_to_view(point):
+                return (
+                    int(view_left + point[0] / max(1, source_width) * view_width),
+                    int(view_top + point[1] / max(1, source_height) * view_height),
+                )
+
+            for slot in slots:
+                points = np.array([point_to_view(point) for point in slot.get("points", [])], dtype=np.int32)
+                if len(points) >= 3:
+                    cv2.polylines(canvas, [points], True, GREEN, 1, cv2.LINE_AA)
+            for route in routes + ([current_route] if current_route else []):
+                if len(route) >= 2:
+                    cv2.polylines(canvas, [np.array([point_to_view(point) for point in route], dtype=np.int32)], False, CYAN, 3, cv2.LINE_AA)
+            for entry in entries:
+                point = point_to_view(entry["point"])
+                cv2.circle(canvas, point, 8, AMBER, -1, cv2.LINE_AA)
+                _put_text(canvas, entry["id"], (point[0] + 10, point[1] - 8), 0.45, AMBER, 1)
+            if entry_mode:
+                _put_text(canvas, "ENTRY MODE: click the physical driveway", (view_left + 16, view_top + 28), 0.5, AMBER, 2)
+            else:
+                _put_text(canvas, "ROAD: click points, N finish | Click entry: M move, F rename, Del delete", (view_left + 16, view_top + 28), 0.42, TEXT, 1)
+
+        self._button(canvas, ACTION_EDITOR_ROAD, "ROAD MODE", (42, self.height - 88, 190, self.height - 52), CYAN)
+        self._button(canvas, ACTION_EDITOR_ENTRY, "ENTRY MODE", (202, self.height - 88, 350, self.height - 52), AMBER)
+        self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (self.width - 250, self.height - 88, self.width - 150, self.height - 52), GREEN)
+        self._button(canvas, ACTION_EDITOR_BACK, "BACK", (self.width - 138, self.height - 88, self.width - 42, self.height - 52), LINE)
+        return canvas
+
+    def editor_to_source(self, x, y):
+        if not getattr(self, "editor_image_rect", None):
+            return None
+        x1, y1, x2, y2, source_width, source_height = self.editor_image_rect
+        if not x1 <= x <= x2 or not y1 <= y <= y2:
+            return None
+        return (
+            int((x - x1) / max(1, x2 - x1) * source_width),
+            int((y - y1) / max(1, y2 - y1) * source_height),
+        )
+
     def scroll_events(self, steps):
         maximum = max(0, self.event_count - self.visible_event_rows)
         self.event_scroll_offset = min(maximum, max(0, self.event_scroll_offset + int(steps)))
@@ -303,7 +381,7 @@ class DashboardRenderer:
             "SLOTS",
             (button_left + third + gap, button_top, button_left + third * 2 + gap, button_top + 30),
         )
-        self._button(canvas, ACTION_SELECT_ROADS, "ROADS", (button_left + (third + gap) * 2, button_top, button_right, button_top + 30), CYAN)
+        self._button(canvas, ACTION_GUIDANCE_EDITOR, "GUIDANCE", (button_left + (third + gap) * 2, button_top, button_right, button_top + 30), CYAN)
         self._button(canvas, ACTION_MODE, f"SWITCH TO {'AI' if active_mode == 'Traditional' else 'TRADITIONAL'}", (left + 12, button_top + 38, right - 12, button_top + 68), AMBER)
 
         yolo_text = "YOLO READY" if yolo_available else "YOLO OFFLINE"

@@ -163,6 +163,23 @@ class DriverDisplayGridTests(unittest.TestCase):
             ],
         )
 
+    def test_road_distance_recommendation_uses_the_active_entry(self):
+        slots = [
+            {"id": "P1", "x": 0, "y": 0, "w": 20, "h": 20},
+            {"id": "P2", "x": 100, "y": 0, "w": 20, "h": 20},
+        ]
+        results = [{"slot_id": "P1", "occupied": False}, {"slot_id": "P2", "occupied": False}]
+        renderer = DriverDisplayRenderer()
+        renderer.set_routes(
+            [[[0, 100], [0, 0], [100, 0], [100, 100]]],
+            [{"id": "E1", "point": [0, 100]}],
+        )
+
+        renderer.render(slots, results, camera_running=True)
+
+        self.assertEqual(renderer.recommended_slot_id, "P1")
+        self.assertGreaterEqual(len(renderer.guidance_source_path), 2)
+
     def test_guidance_path_uses_horizontal_aisle_for_side_entries(self):
         renderer = DriverDisplayRenderer(entry_side="left")
         renderer.slot_centers = {"P1": (300, 180)}

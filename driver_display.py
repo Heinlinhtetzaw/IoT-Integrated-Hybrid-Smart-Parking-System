@@ -7,8 +7,10 @@ import numpy as np
 
 try:
     from .detection import slot_id, slot_points
+    from .routes import shortest_road_path, slot_access_point
 except ImportError:
     from detection import slot_id, slot_points
+    from routes import shortest_road_path, slot_access_point
 
 
 WINDOW_NAME = "Driver Parking Guidance Display"
@@ -82,8 +84,12 @@ class DriverDisplayRenderer:
         self.distance_centers = {}
         self.recommended_slot_id = None
         self.routes = []
+        self.entries = []
+        self.active_entry_index = 0
         self.map_routes = []
         self.guidance_path = []
+        self.guidance_source_path = []
+        self.guidance_warning = ""
         self.map_bounds = (52, 108, self.width - 52, self.height - 82)
         self.grid_origin = None
         self.grid_step = self.grid_size
@@ -94,14 +100,28 @@ class DriverDisplayRenderer:
         self.entry_point_override = None
         self.camera_frame = None
         self.active_map_bounds = self.map_bounds
+        self.source_bounds = (0.0, 0.0, 1.0, 1.0)
+        self.camera_transform = None
 
-    def set_routes(self, routes):
+    def set_routes(self, routes, entries=None):
         """Set camera-space road polylines authored by the administrator."""
         self.routes = [
             [tuple(point) for point in route]
             for route in routes
             if isinstance(route, (list, tuple)) and len(route) >= 2
         ]
+        self.entries = [
+            {"id": str(entry["id"]), "point": tuple(entry["point"])}
+            for entry in (entries or [])
+            if isinstance(entry, dict) and "id" in entry and isinstance(entry.get("point"), (list, tuple)) and len(entry["point"]) == 2
+        ]
+        self.active_entry_index = min(self.active_entry_index, max(0, len(self.entries) - 1))
+
+    def cycle_entry(self):
+        if not self.entries:
+            return None
+        self.active_entry_index = (self.active_entry_index + 1) % len(self.entries)
+        return self.entries[self.active_entry_index]["id"]
 
     def render(self, slots, results, camera_running, camera_frame=None):
         self.camera_frame = camera_frame if self.layout_mode == "camera" else None
@@ -136,13 +156,18 @@ class DriverDisplayRenderer:
         summary_scale = min(0.64, self.width / 1400)
         size = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, summary_scale, 2)[0]
         _put_text(canvas, summary, (self.width - 42 - size[0], 64), summary_scale, summary_color, 2)
+        if self.guidance_warning:
+            _put_text(canvas, self.guidance_warning, (42, 102), 0.38, AMBER, 1)
         cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 2, cv2.LINE_AA)
         if self.layout_mode == "camera":
-            _put_text(canvas, "CAMERA OVERLAY  |  E: SET ENTRY  |  O: CUSTOM LAYOUT", (42, 102), 0.38, MUTED, 1)
+            _put_text(canvas, "CAMERA OVERLAY", (42, 102), 0.38, MUTED, 1)
         elif self.snap_to_grid:
-            _put_text(canvas, f"CUSTOM GRID {self.grid_size}px  |  H/V: SHAPE  |  +/-: RESIZE  |  E: ENTRY", (42, 102), 0.38, MUTED, 1)
+            _put_text(canvas, f"CUSTOM GRID {self.grid_size}px", (42, 102), 0.38, MUTED, 1)
         else:
-            _put_text(canvas, "CUSTOM LAYOUT  |  H/V: SHAPE  |  +/-: RESIZE  |  E: ENTRY", (42, 102), 0.38, MUTED, 1)
+            _put_text(canvas, "CUSTOM LAYOUT", (42, 102), 0.38, MUTED, 1)
+        active_entry = self._active_entry()
+        if active_entry is not None:
+            _put_text(canvas, f"ACTIVE ENTRY {active_entry['id']}", (42, 121), 0.38, GUIDE, 1)
 
     def _build_layout(self, slots):
         self.slot_rects = {}
@@ -170,6 +195,8 @@ class DriverDisplayRenderer:
         source_bottom = max(float(slot["y"] + slot["h"]) for slot in slots)
         source_width = max(1.0, source_right - source_left)
         source_height = max(1.0, source_bottom - source_top)
+        self.source_bounds = (source_left, source_top, source_width, source_height)
+        self.camera_transform = None
         map_width = right - left
         map_height = bottom - top
 
@@ -218,16 +245,7 @@ class DriverDisplayRenderer:
                 dtype=np.int32,
             )
 
-        self.map_routes = [
-            [
-                (
-                    int(left + 24 + (float(x) - source_left) / source_width * max(1, map_width - 48)),
-                    int(top + 24 + (float(y) - source_top) / source_height * max(1, map_height - 48)),
-                )
-                for x, y in route
-            ]
-            for route in self.routes
-        ]
+        self.map_routes = [[self._source_to_map(point) for point in route] for route in self.routes]
 
     def _build_camera_overlay_layout(self, slots):
         """Preserve the camera overlay's source-relative slot geometry."""
@@ -247,6 +265,7 @@ class DriverDisplayRenderer:
         left = map_left + ((map_right - map_left) - viewport_width) // 2
         top = map_top + ((map_bottom - map_top) - viewport_height) // 2
         self.active_map_bounds = (left, top, left + viewport_width, top + viewport_height)
+        self.camera_transform = (left, top, scale)
         self.grid_origin = (left, top)
 
         def transform(point):
@@ -263,6 +282,17 @@ class DriverDisplayRenderer:
             self.distance_centers[current_id] = center
 
         self.map_routes = [[transform(point) for point in route] for route in self.routes]
+
+    def _source_to_map(self, point):
+        if self.camera_transform is not None:
+            left, top, scale = self.camera_transform
+            return int(round(left + point[0] * scale)), int(round(top + point[1] * scale))
+        left, top, right, bottom = self.active_map_bounds
+        source_left, source_top, source_width, source_height = self.source_bounds
+        return (
+            int(left + 24 + (float(point[0]) - source_left) / source_width * max(1, right - left - 48)),
+            int(top + 24 + (float(point[1]) - source_top) / source_height * max(1, bottom - top - 48)),
+        )
 
     def _clamp_centers_to_map(self, slot_size):
         left, top, right, bottom = self.active_map_bounds
@@ -478,6 +508,8 @@ class DriverDisplayRenderer:
         return slot_height * 5, slot_height * 2
 
     def _choose_recommended_slot(self, slots, results, camera_running):
+        self.guidance_source_path = []
+        self.guidance_warning = ""
         if not camera_running:
             return None
         result_by_id = {result["slot_id"]: result for result in results}
@@ -490,6 +522,36 @@ class DriverDisplayRenderer:
         ]
         if not available_ids:
             return None
+
+        active_entry = self._active_entry()
+        if active_entry is not None:
+            candidates = []
+            for index, slot in enumerate(slots):
+                current_id = slot_id(slot, index)
+                if current_id not in available_ids:
+                    continue
+                target = slot_access_point(slot, self.routes)
+                path, distance = shortest_road_path(self.routes, active_entry["point"], target)
+                if path:
+                    candidates.append((distance, current_id, path))
+            if candidates:
+                _, current_id, self.guidance_source_path = min(candidates, key=lambda candidate: (candidate[0], candidate[1]))
+                return current_id
+            self.guidance_warning = "ROAD NETWORK DISCONNECTED - USING DIRECT DISTANCE"
+            return min(
+                available_ids,
+                key=lambda current_id: (
+                    math.dist(
+                        active_entry["point"],
+                        next(
+                            slot_access_point(slot, self.routes)
+                            for index, slot in enumerate(slots)
+                            if slot_id(slot, index) == current_id
+                        ),
+                    ),
+                    current_id,
+                ),
+            )
 
         entry = self._entry_point()
         return min(
@@ -568,6 +630,9 @@ class DriverDisplayRenderer:
             cv2.line(canvas, (left, y), (right, y), GRID, 1)
 
     def _entry_point(self):
+        active_entry = self._active_entry()
+        if active_entry is not None:
+            return self._source_to_map(active_entry["point"])
         left, top, right, bottom = self.active_map_bounds
         if self.entry_point_override is not None:
             normalized_x, normalized_y = self.entry_point_override
@@ -582,6 +647,11 @@ class DriverDisplayRenderer:
         if self.entry_side == "right":
             return (right, (top + bottom) // 2)
         return ((left + right) // 2, bottom)
+
+    def _active_entry(self):
+        if not self.entries:
+            return None
+        return self.entries[self.active_entry_index]
 
     def _entry_side(self):
         """Use the nearest map edge as the approach direction for a manual point."""
@@ -622,6 +692,10 @@ class DriverDisplayRenderer:
         """
         if target_id is None or target_id not in self.slot_centers:
             return []
+        if self.guidance_source_path:
+            path = [self._source_to_map(point) for point in self.guidance_source_path]
+            path[-1] = self.slot_centers[target_id]
+            return path
         entry = self._entry_point()
         target = self.slot_centers[target_id]
         if self._entry_side() in ("bottom", "top"):

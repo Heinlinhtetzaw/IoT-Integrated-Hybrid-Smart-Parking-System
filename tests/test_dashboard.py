@@ -24,6 +24,22 @@ class _AnalyticsStub:
 
 
 class DashboardControlTests(unittest.TestCase):
+    def test_driver_layout_switch_is_not_in_admin_controls(self):
+        renderer = DashboardRenderer()
+        renderer.render(
+            frame=None,
+            results=[],
+            slots=[],
+            analytics=_AnalyticsStub(),
+            active_mode="Traditional",
+            threshold=650,
+            fps=0,
+            source_label="Camera 1",
+            camera_running=False,
+        )
+
+        self.assertNotIn("switch_driver_layout", renderer.buttons)
+
     def test_ai_mode_hides_traditional_threshold_controls(self):
         renderer = DashboardRenderer()
         renderer.render(

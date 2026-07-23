@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from routes import load_routes, save_routes, snap_to_route_endpoint
+from routes import load_entries, load_routes, save_routes, shortest_road_path, slot_access_point, snap_to_route_endpoint
 
 
 class RouteStorageTests(unittest.TestCase):
@@ -19,6 +19,35 @@ class RouteStorageTests(unittest.TestCase):
 
         self.assertEqual(snap_to_route_endpoint((34, 23), routes, radius=8), (30, 20))
         self.assertEqual(snap_to_route_endpoint((50, 20), routes, radius=8), (50, 20))
+
+    def test_entries_are_saved_with_routes(self):
+        routes = [[[10, 20], [30, 20]]]
+        entries = [{"id": "E1", "point": [10, 20]}]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "parking_routes.json"
+            save_routes(path, routes, entries)
+            self.assertEqual(load_entries(path), entries)
+
+    def test_shortest_road_path_uses_connected_polyline_distance(self):
+        routes = [[[0, 0], [0, 100], [100, 100]], [[100, 100], [200, 100]]]
+
+        path, distance = shortest_road_path(routes, (0, 0), (200, 100))
+
+        self.assertEqual(path, [(0, 0), (0, 100), (100, 100), (200, 100)])
+        self.assertEqual(distance, 300.0)
+
+    def test_crossing_roads_connect_without_shared_endpoints(self):
+        routes = [[[0, 50], [100, 50]], [[50, 0], [50, 100]]]
+
+        path, distance = shortest_road_path(routes, (0, 50), (50, 100))
+
+        self.assertEqual(path, [(0, 50), (50, 50), (50, 100)])
+        self.assertEqual(distance, 100.0)
+
+    def test_slot_access_point_faces_the_nearest_road(self):
+        slot = {"x": 100, "y": 100, "w": 40, "h": 80}
+
+        self.assertEqual(slot_access_point(slot, [[[0, 140], [90, 140]]]), (100, 140))
 
 
 if __name__ == "__main__":

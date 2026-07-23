@@ -17,6 +17,13 @@ try:
         ACTION_CAMERA_1,
         ACTION_CAMERA_2,
         ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
+        ACTION_EDITOR_BACK,
+        ACTION_EDITOR_CAMERA,
+        ACTION_EDITOR_CUSTOM,
+        ACTION_EDITOR_ENTRY,
+        ACTION_EDITOR_ROAD,
+        ACTION_EDITOR_SAVE,
+        ACTION_GUIDANCE_EDITOR,
         ACTION_SELECT,
         ACTION_SELECT_ROADS,
         ACTION_SOURCE_MENU,
@@ -40,7 +47,7 @@ try:
         DriverDisplayRenderer,
         WINDOW_NAME as DRIVER_WINDOW_NAME,
     )
-    from .routes import load_routes
+    from .routes import load_entries, load_routes, save_routes
 except ImportError:
     from analytics import ParkingAnalytics
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
@@ -50,6 +57,13 @@ except ImportError:
         ACTION_CAMERA_1,
         ACTION_CAMERA_2,
         ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
+        ACTION_EDITOR_BACK,
+        ACTION_EDITOR_CAMERA,
+        ACTION_EDITOR_CUSTOM,
+        ACTION_EDITOR_ENTRY,
+        ACTION_EDITOR_ROAD,
+        ACTION_EDITOR_SAVE,
+        ACTION_GUIDANCE_EDITOR,
         ACTION_SELECT,
         ACTION_SELECT_ROADS,
         ACTION_SOURCE_MENU,
@@ -68,7 +82,7 @@ except ImportError:
         traditional_stats,
     )
     from driver_display import ENTRY_SIDES, LAYOUT_MODES, DriverDisplayRenderer, WINDOW_NAME as DRIVER_WINDOW_NAME
-    from routes import load_routes
+    from routes import load_entries, load_routes, save_routes
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -118,7 +132,7 @@ class SmartParkingApp:
             driver_layout,
         )
         self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
-        self.driver_display.set_routes(load_routes(ROUTES_PATH))
+        self.driver_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
         self.results = self.analytics.snapshot(self.slots)
         self.traditional_results = []
         self.current_frame = None
@@ -131,6 +145,18 @@ class SmartParkingApp:
         self.driver_selected_slot_id = None
         self.driver_entry_selection_active = False
         self.source_menu_open = False
+        self.guidance_editor_active = False
+        self.editor_routes = []
+        self.editor_entries = []
+        self.editor_current_route = []
+        self.editor_entry_mode = False
+        self.editor_selected_entry_id = None
+        self.editor_move_entry_mode = False
+        self.guidance_editor_mode = "camera"
+        self.editor_drag_slot_id = None
+        self.custom_editor_display = DriverDisplayRenderer(width, height, layout_mode="custom")
+        self.custom_editor_display.load_positions(DRIVER_LAYOUT_PATH)
+        self.custom_editor_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
 
     def start_camera(self):
         if self.camera.open():
@@ -216,9 +242,48 @@ class SmartParkingApp:
         except subprocess.CalledProcessError as exc:
             self.analytics.add_event(datetime.now(), f"Road selector failed ({exc.returncode})")
         finally:
-            self.driver_display.set_routes(load_routes(ROUTES_PATH))
+            self.driver_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
             if selector_completed:
                 self.start_camera()
+
+    def open_guidance_editor(self):
+        self.guidance_editor_active = True
+        self.editor_routes = load_routes(ROUTES_PATH)
+        self.editor_entries = load_entries(ROUTES_PATH)
+        self.editor_current_route = []
+        self.editor_entry_mode = False
+        self.editor_selected_entry_id = None
+        self.editor_move_entry_mode = False
+        self.guidance_editor_mode = "camera"
+        self.custom_editor_display.load_positions(DRIVER_LAYOUT_PATH)
+
+    def save_guidance_editor(self):
+        if len(self.editor_current_route) >= 2:
+            self.editor_routes.append(self.editor_current_route)
+            self.editor_current_route = []
+        save_routes(ROUTES_PATH, self.editor_routes, self.editor_entries)
+        self.driver_display.set_routes(self.editor_routes, self.editor_entries)
+        self.custom_editor_display.set_routes(self.editor_routes, self.editor_entries)
+        self.custom_editor_display.save_positions(DRIVER_LAYOUT_PATH)
+        self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
+        if self.guidance_editor_mode == "custom":
+            self.driver_display.layout_mode = "custom"
+        self.analytics.add_event(datetime.now(), "Saved road guidance")
+
+    def handle_guidance_editor_action(self, action):
+        if action == ACTION_EDITOR_CAMERA:
+            self.guidance_editor_mode = "camera"
+        elif action == ACTION_EDITOR_CUSTOM:
+            self.guidance_editor_mode = "custom"
+            self.driver_display.layout_mode = "custom"
+        elif action == ACTION_EDITOR_ENTRY:
+            self.editor_entry_mode = True
+        elif action == ACTION_EDITOR_ROAD:
+            self.editor_entry_mode = False
+        elif action == ACTION_EDITOR_SAVE:
+            self.save_guidance_editor()
+        elif action == ACTION_EDITOR_BACK:
+            self.guidance_editor_active = False
 
     def switch_mode(self):
         self.active_mode = MODE_AI if self.active_mode == MODE_TRADITIONAL else MODE_TRADITIONAL
@@ -279,6 +344,8 @@ class SmartParkingApp:
             self.select_slots()
         elif action == ACTION_SELECT_ROADS:
             self.select_roads()
+        elif action == ACTION_GUIDANCE_EDITOR:
+            self.open_guidance_editor()
         elif action == ACTION_MODE:
             self.switch_mode()
         elif action == ACTION_THRESHOLD:
@@ -289,6 +356,55 @@ class SmartParkingApp:
             self.set_threshold(self.threshold + THRESHOLD_STEP)
 
     def on_mouse(self, event, x, y, flags, param):
+        if self.guidance_editor_active:
+            if self.guidance_editor_mode == "custom":
+                if event == cv2.EVENT_LBUTTONDOWN:
+                    action = self.dashboard.hit_test(x, y)
+                    if action:
+                        self.handle_guidance_editor_action(action)
+                        return
+                    self.editor_drag_slot_id = self.custom_editor_display.slot_at(x, y)
+                    self.custom_editor_display.selected_slot_id = self.editor_drag_slot_id
+                elif event == cv2.EVENT_MOUSEMOVE and self.editor_drag_slot_id and flags & cv2.EVENT_FLAG_LBUTTON:
+                    self.custom_editor_display.reposition_slot(self.editor_drag_slot_id, x, y)
+                elif event == cv2.EVENT_LBUTTONUP and self.editor_drag_slot_id:
+                    self.custom_editor_display.reposition_slot(self.editor_drag_slot_id, x, y)
+                    self.editor_drag_slot_id = None
+                return
+            if event != cv2.EVENT_LBUTTONDOWN:
+                return
+            action = self.dashboard.hit_test(x, y)
+            if action:
+                self.handle_guidance_editor_action(action)
+                return
+            point = self.dashboard.editor_to_source(x, y)
+            if point is None:
+                return
+            selected_entry = min(
+                self.editor_entries,
+                key=lambda entry: (entry["point"][0] - point[0]) ** 2 + (entry["point"][1] - point[1]) ** 2,
+                default=None,
+            )
+            if self.editor_move_entry_mode and self.editor_selected_entry_id:
+                for entry in self.editor_entries:
+                    if entry["id"] == self.editor_selected_entry_id:
+                        entry["point"] = list(point)
+                        break
+                self.editor_move_entry_mode = False
+                return
+            if (
+                not self.editor_entry_mode
+                and selected_entry is not None
+                and (selected_entry["point"][0] - point[0]) ** 2 + (selected_entry["point"][1] - point[1]) ** 2 <= 24 ** 2
+            ):
+                self.editor_selected_entry_id = selected_entry["id"]
+                return
+            if self.editor_entry_mode:
+                self.editor_entries.append({"id": f"E{len(self.editor_entries) + 1}", "point": list(point)})
+                self.editor_entry_mode = False
+            else:
+                self.editor_current_route.append(list(point))
+            return
         if event == cv2.EVENT_MOUSEWHEEL:
             delta = (flags >> 16) & 0xFFFF
             if delta >= 0x8000:
@@ -333,6 +449,22 @@ class SmartParkingApp:
         self._last_frame_time = now
 
     def render(self):
+        if self.guidance_editor_active:
+            custom_canvas = None
+            if self.guidance_editor_mode == "custom":
+                custom_canvas = self.custom_editor_display.render(
+                    self.slots, self.results, self.camera.is_opened, self.current_frame
+                )
+            return self.dashboard.render_guidance_editor(
+                self.current_frame,
+                self.slots,
+                self.editor_routes,
+                self.editor_entries,
+                self.editor_current_route,
+                self.editor_entry_mode,
+                self.guidance_editor_mode,
+                custom_canvas,
+            )
         error = self.camera.last_error if not self.camera.is_opened else ""
         vehicle_boxes = self.ai_engine.vehicle_boxes if self.active_mode == MODE_AI else ()
         return self.dashboard.render(
@@ -379,26 +511,8 @@ class SmartParkingApp:
         self.driver_window_visible = True
 
     def on_driver_mouse(self, event, x, y, flags, param):
-        if event == cv2.EVENT_LBUTTONDOWN:
-            if self.driver_entry_selection_active:
-                if self.driver_display.set_entry_point(x, y):
-                    self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
-                    print("Driver entry point updated.")
-                else:
-                    print("Click inside the driver map to set the entry point.")
-                self.driver_entry_selection_active = False
-                return
-            self.driver_drag_slot_id = self.driver_display.slot_at(x, y)
-            self.driver_selected_slot_id = self.driver_drag_slot_id
-            self.driver_display.selected_slot_id = self.driver_selected_slot_id
-        elif event == cv2.EVENT_MOUSEMOVE and self.driver_drag_slot_id and flags & cv2.EVENT_FLAG_LBUTTON:
-            self.driver_display.reposition_slot(self.driver_drag_slot_id, x, y)
-        elif event == cv2.EVENT_LBUTTONUP and self.driver_drag_slot_id:
-            moved_slot_id = self.driver_drag_slot_id
-            self.driver_display.reposition_slot(moved_slot_id, x, y)
-            self.driver_drag_slot_id = None
-            self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
-            print(f"Driver map position updated for {moved_slot_id}.")
+        """The driver window is intentionally display-only."""
+        return
 
     def close_driver_window(self):
         try:
@@ -444,6 +558,57 @@ class SmartParkingApp:
             cv2.destroyAllWindows()
 
     def _handle_key(self, key):
+        if self.guidance_editor_active:
+            if self.guidance_editor_mode == "custom" and self.custom_editor_display.selected_slot_id:
+                selected = self.custom_editor_display.selected_slot_id
+                if key in (ord("h"), ord("t")):
+                    self.custom_editor_display.set_slot_shape(
+                        selected, "horizontal" if key == ord("h") else "vertical"
+                    )
+                    return
+                if key in (ord("+"), ord("=")):
+                    self.custom_editor_display.resize_slot(selected, 1.12)
+                    return
+                if key in (ord("-"), ord("_")):
+                    self.custom_editor_display.resize_slot(selected, 0.89)
+                    return
+            if key in (ord("q"), 27):
+                self.guidance_editor_active = False
+            elif key == ord("e"):
+                self.editor_entry_mode = True
+            elif key == ord("m") and self.editor_selected_entry_id:
+                self.editor_move_entry_mode = True
+            elif key == ord("f") and self.editor_selected_entry_id:
+                selected = next((entry for entry in self.editor_entries if entry["id"] == self.editor_selected_entry_id), None)
+                if selected is not None:
+                    root = Tk()
+                    root.withdraw()
+                    try:
+                        name = simpledialog.askstring("Rename Entry", "Entry name:", initialvalue=selected["id"], parent=root)
+                    finally:
+                        root.destroy()
+                    if name:
+                        selected["id"] = name.strip()
+                        self.editor_selected_entry_id = selected["id"]
+            elif key in (127, 8) and self.editor_selected_entry_id:
+                self.editor_entries = [entry for entry in self.editor_entries if entry["id"] != self.editor_selected_entry_id]
+                self.editor_selected_entry_id = None
+            elif key == ord("n"):
+                if len(self.editor_current_route) >= 2:
+                    self.editor_routes.append(self.editor_current_route)
+                    self.editor_current_route = []
+            elif key in (ord("u"), 8):
+                if self.editor_current_route:
+                    self.editor_current_route.pop()
+                elif self.editor_routes:
+                    self.editor_routes.pop()
+            elif key == ord("r"):
+                self.editor_routes = []
+                self.editor_entries = []
+                self.editor_current_route = []
+            elif key == ord("s"):
+                self.save_guidance_editor()
+            return
         if key == ord("q") or key == 27:
             self.running = False
         elif key == ord("m"):
@@ -451,13 +616,7 @@ class SmartParkingApp:
         elif key == ord("s"):
             self.select_slots()
         elif key == ord("v"):
-            if self.driver_selected_slot_id and self.driver_display.set_slot_shape(
-                self.driver_selected_slot_id, "vertical"
-            ):
-                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
-                print(f"Driver map shape for {self.driver_selected_slot_id}: vertical.")
-            else:
-                self.select_roads()
+            self.open_guidance_editor()
         elif key == ord("d"):
             if self.driver_window_visible:
                 self.close_driver_window()
@@ -467,28 +626,10 @@ class SmartParkingApp:
             self.driver_display.snap_to_grid = not self.driver_display.snap_to_grid
             state = "enabled" if self.driver_display.snap_to_grid else "disabled"
             print(f"Driver display grid alignment {state}.")
-        elif key == ord("o"):
-            self.toggle_driver_layout()
-        elif key == ord("e"):
-            self.driver_entry_selection_active = True
-            print("Entry selection enabled: click the entry location in the driver map.")
-        elif key == ord("h") and self.driver_selected_slot_id:
-            shape = "horizontal"
-            if self.driver_display.set_slot_shape(self.driver_selected_slot_id, shape):
-                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
-                print(f"Driver map shape for {self.driver_selected_slot_id}: {shape}.")
-        elif key in (ord("+"), ord("=")) and self.driver_selected_slot_id:
-            if self.driver_display.resize_slot(self.driver_selected_slot_id, 1.12):
-                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
-                print(f"Driver map size increased for {self.driver_selected_slot_id}.")
-            else:
-                self.set_threshold(self.threshold + THRESHOLD_STEP)
-        elif key in (ord("-"), ord("_")) and self.driver_selected_slot_id:
-            if self.driver_display.resize_slot(self.driver_selected_slot_id, 0.89):
-                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
-                print(f"Driver map size reduced for {self.driver_selected_slot_id}.")
-            else:
-                self.set_threshold(self.threshold - THRESHOLD_STEP)
+        elif key in (ord("+"), ord("=")):
+            self.set_threshold(self.threshold + THRESHOLD_STEP)
+        elif key in (ord("-"), ord("_")):
+            self.set_threshold(self.threshold - THRESHOLD_STEP)
         elif key == ord("r"):
             self.driver_display.reset_positions()
             self.driver_display.save_positions(DRIVER_LAYOUT_PATH)

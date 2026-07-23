@@ -14,7 +14,7 @@ The application starts in `main.py`, which parses command-line options and owns 
 1. `camera.py` opens a webcam index or resolves a local video path.
 2. When enabled and calibrated for the active source, `lens_correction.py` undistorts the frame before `detection.py` evaluates configured four-point ROIs using either pixel-density detection or YOLO vehicle detection.
 3. `analytics.py` smooths transient results, records enter/leave events, and calculates occupancy, durations, and usage.
-4. `dashboard.py` renders the administrator view; `roads_selection_section.py` lets an administrator author road polylines for map context; `driver_display.py` highlights the nearest available space, the configured entrance, and a one-turn aisle-then-bay path.
+4. `dashboard.py` renders the administrator view; `roads_selection_section.py` lets an administrator author road polylines and entry points; `driver_display.py` recommends an available space by shortest connected road distance from the active entry.
 
 `slots_selection_section.py` pauses monitoring and lets an operator create four-point parking-slot ROIs. The resulting IDs, ROI points, and compatibility bounding boxes are persisted in `parking_slots.json`. The YOLO model is loaded from the repository root (`yolov8n.pt`).
 
