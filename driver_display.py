@@ -88,6 +88,10 @@ class DriverDisplayRenderer:
         self.grid_origin = None
         self.grid_step = self.grid_size
         self.position_overrides = {}
+        self.slot_shape_overrides = {}
+        self.slot_size_overrides = {}
+        self.selected_slot_id = None
+        self.entry_point_override = None
         self.camera_frame = None
         self.active_map_bounds = self.map_bounds
 
@@ -134,11 +138,11 @@ class DriverDisplayRenderer:
         _put_text(canvas, summary, (self.width - 42 - size[0], 64), summary_scale, summary_color, 2)
         cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 2, cv2.LINE_AA)
         if self.layout_mode == "camera":
-            _put_text(canvas, "CAMERA OVERLAY  |  O: CUSTOM LAYOUT", (42, 102), 0.38, MUTED, 1)
+            _put_text(canvas, "CAMERA OVERLAY  |  E: SET ENTRY  |  O: CUSTOM LAYOUT", (42, 102), 0.38, MUTED, 1)
         elif self.snap_to_grid:
-            _put_text(canvas, f"CUSTOM GRID {self.grid_size}px  |  O: CAMERA OVERLAY", (42, 102), 0.38, MUTED, 1)
+            _put_text(canvas, f"CUSTOM GRID {self.grid_size}px  |  H/V: SHAPE  |  +/-: RESIZE  |  E: ENTRY", (42, 102), 0.38, MUTED, 1)
         else:
-            _put_text(canvas, "CUSTOM LAYOUT  |  O: CAMERA OVERLAY", (42, 102), 0.38, MUTED, 1)
+            _put_text(canvas, "CUSTOM LAYOUT  |  H/V: SHAPE  |  +/-: RESIZE  |  E: ENTRY", (42, 102), 0.38, MUTED, 1)
 
     def _build_layout(self, slots):
         self.slot_rects = {}
@@ -187,13 +191,17 @@ class DriverDisplayRenderer:
                     int(top + normalized_y * map_height),
                 )
 
-        slot_size = self._standard_slot_size()
-        self._clamp_centers_to_map(slot_size)
+        default_slot_size = self._standard_slot_size()
+        self._clamp_centers_to_map(default_slot_size)
         if self.snap_to_grid:
-            self._snap_layout_to_grid(slot_size)
-        half_width = slot_size[0] // 2
-        half_height = slot_size[1] // 2
+            self._snap_layout_to_grid(default_slot_size)
         for current_id, (center_x, center_y) in self.slot_centers.items():
+            slot_width, slot_height = self._slot_size(current_id, default_slot_size)
+            half_width = slot_width // 2
+            half_height = slot_height // 2
+            center_x = max(left + half_width, min(right - half_width, center_x))
+            center_y = max(top + half_height, min(bottom - half_height, center_y))
+            self.slot_centers[current_id] = (center_x, center_y)
             self.slot_rects[current_id] = (
                 center_x - half_width,
                 center_y - half_height,
@@ -312,6 +320,17 @@ class DriverDisplayRenderer:
                 return current_id
         return None
 
+    def set_entry_point(self, x, y):
+        """Save a manually selected entry point in map-relative coordinates."""
+        left, top, right, bottom = self.active_map_bounds
+        if not left <= x <= right or not top <= y <= bottom:
+            return False
+        self.entry_point_override = (
+            (int(x) - left) / max(1, right - left),
+            (int(y) - top) / max(1, bottom - top),
+        )
+        return True
+
     def reposition_slot(self, current_id, x, y):
         """Move one driver-map square without altering its detection region."""
         if self.layout_mode == "camera":
@@ -344,6 +363,42 @@ class DriverDisplayRenderer:
         )
         return True
 
+    def set_slot_shape(self, current_id, shape):
+        """Choose a horizontal or vertical rectangle for one custom-layout bay."""
+        if self.layout_mode == "camera" or current_id not in self.slot_rects:
+            return False
+        if shape not in ("horizontal", "vertical"):
+            return False
+        self.slot_shape_overrides[current_id] = shape
+        self.slot_size_overrides.pop(current_id, None)
+        return True
+
+    def resize_slot(self, current_id, scale):
+        """Resize a selected custom-layout rectangle while preserving its orientation."""
+        if self.layout_mode == "camera" or current_id not in self.slot_rects:
+            return False
+        rect = self.slot_rects[current_id]
+        left, top, right, bottom = self.active_map_bounds
+        width = max(40, min(right - left, int(round((rect[2] - rect[0]) * scale))))
+        height = max(24, min(bottom - top, int(round((rect[3] - rect[1]) * scale))))
+        self.slot_size_overrides[current_id] = [
+            width / max(1, right - left),
+            height / max(1, bottom - top),
+        ]
+        return True
+
+    def _slot_size(self, current_id, default_size):
+        left, top, right, bottom = self.active_map_bounds
+        size = self.slot_size_overrides.get(current_id)
+        if size is not None:
+            return (
+                max(40, int(round(size[0] * (right - left)))),
+                max(24, int(round(size[1] * (bottom - top)))),
+            )
+        if self.slot_shape_overrides.get(current_id) == "vertical":
+            return default_size[1], default_size[0]
+        return default_size
+
     def load_positions(self, path):
         path = Path(path)
         if not path.exists():
@@ -359,6 +414,29 @@ class DriverDisplayRenderer:
                 and 0.0 <= float(position[0]) <= 1.0
                 and 0.0 <= float(position[1]) <= 1.0
             }
+            shapes = saved_layout.get("shapes", {})
+            self.slot_shape_overrides = {
+                str(slot_id): shape
+                for slot_id, shape in shapes.items()
+                if shape in ("horizontal", "vertical")
+            }
+            sizes = saved_layout.get("sizes", {})
+            self.slot_size_overrides = {
+                str(slot_id): [float(size[0]), float(size[1])]
+                for slot_id, size in sizes.items()
+                if isinstance(size, list)
+                and len(size) == 2
+                and 0.0 < float(size[0]) <= 1.0
+                and 0.0 < float(size[1]) <= 1.0
+            }
+            entry_point = saved_layout.get("entry_point")
+            if (
+                isinstance(entry_point, list)
+                and len(entry_point) == 2
+                and 0.0 <= float(entry_point[0]) <= 1.0
+                and 0.0 <= float(entry_point[1]) <= 1.0
+            ):
+                self.entry_point_override = (float(entry_point[0]), float(entry_point[1]))
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             print(f"Driver display layout could not be loaded from {path}.")
 
@@ -370,10 +448,18 @@ class DriverDisplayRenderer:
                 for slot_id, (normalized_x, normalized_y) in self.position_overrides.items()
             }
         }
+        if self.slot_shape_overrides:
+            saved_layout["shapes"] = self.slot_shape_overrides
+        if self.slot_size_overrides:
+            saved_layout["sizes"] = self.slot_size_overrides
+        if self.entry_point_override is not None:
+            saved_layout["entry_point"] = list(self.entry_point_override)
         path.write_text(json.dumps(saved_layout, indent=2) + "\n", encoding="utf-8")
 
     def reset_positions(self):
         self.position_overrides = {}
+        self.slot_shape_overrides = {}
+        self.slot_size_overrides = {}
 
     def _standard_slot_size(self):
         left, top, right, bottom = self.active_map_bounds
@@ -449,6 +535,8 @@ class DriverDisplayRenderer:
 
             if current_id == self.recommended_slot_id:
                 cv2.polylines(canvas, [polygon], True, GUIDE, 4, cv2.LINE_AA)
+            if current_id == self.selected_slot_id and current_id != self.recommended_slot_id:
+                cv2.polylines(canvas, [polygon], True, GUIDE, 2, cv2.LINE_AA)
             center = self.slot_centers[current_id]
             _centered_text(
                 canvas,
@@ -481,6 +569,12 @@ class DriverDisplayRenderer:
 
     def _entry_point(self):
         left, top, right, bottom = self.active_map_bounds
+        if self.entry_point_override is not None:
+            normalized_x, normalized_y = self.entry_point_override
+            return (
+                int(round(left + normalized_x * (right - left))),
+                int(round(top + normalized_y * (bottom - top))),
+            )
         if self.entry_side == "top":
             return ((left + right) // 2, top)
         if self.entry_side == "left":
@@ -489,14 +583,29 @@ class DriverDisplayRenderer:
             return (right, (top + bottom) // 2)
         return ((left + right) // 2, bottom)
 
+    def _entry_side(self):
+        """Use the nearest map edge as the approach direction for a manual point."""
+        if self.entry_point_override is None:
+            return self.entry_side
+        entry_x, entry_y = self._entry_point()
+        left, top, right, bottom = self.active_map_bounds
+        distances = {
+            "left": abs(entry_x - left),
+            "right": abs(right - entry_x),
+            "top": abs(entry_y - top),
+            "bottom": abs(bottom - entry_y),
+        }
+        return min(distances, key=distances.get)
+
     def _draw_aisle(self, canvas):
         left, top, right, bottom = self.active_map_bounds
-        if self.entry_side in ("bottom", "top"):
-            start = ((left + right) // 2, top + 10)
-            end = ((left + right) // 2, bottom - 10)
+        entry_x, entry_y = self._entry_point()
+        if self._entry_side() in ("bottom", "top"):
+            start = (entry_x, top + 10)
+            end = (entry_x, bottom - 10)
         else:
-            start = (left + 10, (top + bottom) // 2)
-            end = (right - 10, (top + bottom) // 2)
+            start = (left + 10, entry_y)
+            end = (right - 10, entry_y)
         self._dashed_line(canvas, start, end, MAP_LINE)
 
     def _draw_road_network(self, canvas):
@@ -515,7 +624,7 @@ class DriverDisplayRenderer:
             return []
         entry = self._entry_point()
         target = self.slot_centers[target_id]
-        if self.entry_side in ("bottom", "top"):
+        if self._entry_side() in ("bottom", "top"):
             turn = (entry[0], target[1])
         else:
             turn = (target[0], entry[1])
@@ -593,12 +702,13 @@ class DriverDisplayRenderer:
 
     def _draw_entry(self, canvas):
         entry_x, entry_y = self._entry_point()
+        entry_side = self._entry_side()
         direction = {
             "top": (0, 1),
             "left": (1, 0),
             "right": (-1, 0),
             "bottom": (0, -1),
-        }[self.entry_side]
+        }[entry_side]
         arrow_start = (entry_x - direction[0] * 28, entry_y - direction[1] * 28)
         arrow_end = (entry_x + direction[0] * 18, entry_y + direction[1] * 18)
         cv2.arrowedLine(canvas, arrow_start, arrow_end, GUIDE, 4, cv2.LINE_AA, tipLength=0.28)
@@ -609,7 +719,7 @@ class DriverDisplayRenderer:
             "left": (entry_x + 14, entry_y + 5),
             "right": (entry_x - 66, entry_y + 5),
             "bottom": (entry_x - 23, entry_y - 16),
-        }[self.entry_side]
+        }[entry_side]
         _put_text(canvas, "ENTRY", label_position, 0.55, GUIDE, 2)
 
     @staticmethod

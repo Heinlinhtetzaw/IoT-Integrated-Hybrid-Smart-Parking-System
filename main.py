@@ -128,6 +128,8 @@ class SmartParkingApp:
         self.driver_window_visible = False
         self.driver_fullscreen = False
         self.driver_drag_slot_id = None
+        self.driver_selected_slot_id = None
+        self.driver_entry_selection_active = False
         self.source_menu_open = False
 
     def start_camera(self):
@@ -378,7 +380,17 @@ class SmartParkingApp:
 
     def on_driver_mouse(self, event, x, y, flags, param):
         if event == cv2.EVENT_LBUTTONDOWN:
+            if self.driver_entry_selection_active:
+                if self.driver_display.set_entry_point(x, y):
+                    self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+                    print("Driver entry point updated.")
+                else:
+                    print("Click inside the driver map to set the entry point.")
+                self.driver_entry_selection_active = False
+                return
             self.driver_drag_slot_id = self.driver_display.slot_at(x, y)
+            self.driver_selected_slot_id = self.driver_drag_slot_id
+            self.driver_display.selected_slot_id = self.driver_selected_slot_id
         elif event == cv2.EVENT_MOUSEMOVE and self.driver_drag_slot_id and flags & cv2.EVENT_FLAG_LBUTTON:
             self.driver_display.reposition_slot(self.driver_drag_slot_id, x, y)
         elif event == cv2.EVENT_LBUTTONUP and self.driver_drag_slot_id:
@@ -439,7 +451,13 @@ class SmartParkingApp:
         elif key == ord("s"):
             self.select_slots()
         elif key == ord("v"):
-            self.select_roads()
+            if self.driver_selected_slot_id and self.driver_display.set_slot_shape(
+                self.driver_selected_slot_id, "vertical"
+            ):
+                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+                print(f"Driver map shape for {self.driver_selected_slot_id}: vertical.")
+            else:
+                self.select_roads()
         elif key == ord("d"):
             if self.driver_window_visible:
                 self.close_driver_window()
@@ -451,16 +469,32 @@ class SmartParkingApp:
             print(f"Driver display grid alignment {state}.")
         elif key == ord("o"):
             self.toggle_driver_layout()
+        elif key == ord("e"):
+            self.driver_entry_selection_active = True
+            print("Entry selection enabled: click the entry location in the driver map.")
+        elif key == ord("h") and self.driver_selected_slot_id:
+            shape = "horizontal"
+            if self.driver_display.set_slot_shape(self.driver_selected_slot_id, shape):
+                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+                print(f"Driver map shape for {self.driver_selected_slot_id}: {shape}.")
+        elif key in (ord("+"), ord("=")) and self.driver_selected_slot_id:
+            if self.driver_display.resize_slot(self.driver_selected_slot_id, 1.12):
+                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+                print(f"Driver map size increased for {self.driver_selected_slot_id}.")
+            else:
+                self.set_threshold(self.threshold + THRESHOLD_STEP)
+        elif key in (ord("-"), ord("_")) and self.driver_selected_slot_id:
+            if self.driver_display.resize_slot(self.driver_selected_slot_id, 0.89):
+                self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+                print(f"Driver map size reduced for {self.driver_selected_slot_id}.")
+            else:
+                self.set_threshold(self.threshold - THRESHOLD_STEP)
         elif key == ord("r"):
             self.driver_display.reset_positions()
             self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
             print("Driver display positions reset.")
         elif key == ord("l"):
             self.toggle_lens_correction()
-        elif key in (ord("+"), ord("=")):
-            self.set_threshold(self.threshold + THRESHOLD_STEP)
-        elif key in (ord("-"), ord("_")):
-            self.set_threshold(self.threshold - THRESHOLD_STEP)
 
 
 def build_parser():

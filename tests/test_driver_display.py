@@ -52,6 +52,58 @@ class DriverDisplayGridTests(unittest.TestCase):
 
         self.assertEqual(restored_renderer.position_overrides, {"P1": (0.4, 0.6)})
 
+    def test_manual_entry_point_is_saved_and_restored(self):
+        renderer = DriverDisplayRenderer()
+        renderer._build_layout([{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}])
+        self.assertTrue(renderer.set_entry_point(120, 160))
+
+        with TemporaryDirectory() as temporary_directory:
+            layout_path = Path(temporary_directory) / "driver_layout.json"
+            renderer.save_positions(layout_path)
+            restored_renderer = DriverDisplayRenderer()
+            restored_renderer.load_positions(layout_path)
+
+        self.assertEqual(restored_renderer.entry_point_override, renderer.entry_point_override)
+
+    def test_manual_entry_uses_nearest_edge_for_guidance_axis(self):
+        renderer = DriverDisplayRenderer()
+        renderer.slot_centers = {"P1": (300, 180)}
+        renderer.entry_point_override = (0.0, 0.25)
+
+        self.assertEqual(renderer._entry_side(), "left")
+        self.assertEqual(
+            renderer._guidance_path("P1"),
+            [renderer._entry_point(), (300, renderer._entry_point()[1]), (300, 180)],
+        )
+
+    def test_custom_layout_shape_and_size_can_be_changed_and_persisted(self):
+        slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
+        renderer = DriverDisplayRenderer()
+        renderer._build_layout(slots)
+        original_rect = renderer.slot_rects["P1"]
+
+        self.assertTrue(renderer.set_slot_shape("P1", "vertical"))
+        renderer._build_layout(slots)
+        vertical_rect = renderer.slot_rects["P1"]
+        self.assertLess(vertical_rect[2] - vertical_rect[0], vertical_rect[3] - vertical_rect[1])
+        self.assertTrue(renderer.resize_slot("P1", 1.2))
+        renderer._build_layout(slots)
+        resized_rect = renderer.slot_rects["P1"]
+        self.assertGreater(resized_rect[3] - resized_rect[1], vertical_rect[3] - vertical_rect[1])
+        self.assertEqual(
+            original_rect[2] - original_rect[0],
+            ((original_rect[3] - original_rect[1]) * 5) // 2,
+        )
+
+        with TemporaryDirectory() as temporary_directory:
+            layout_path = Path(temporary_directory) / "driver_layout.json"
+            renderer.save_positions(layout_path)
+            restored_renderer = DriverDisplayRenderer()
+            restored_renderer.load_positions(layout_path)
+
+        self.assertEqual(restored_renderer.slot_shape_overrides, renderer.slot_shape_overrides)
+        self.assertEqual(restored_renderer.slot_size_overrides, renderer.slot_size_overrides)
+
     def test_repositioning_a_display_slot_does_not_change_the_recommendation(self):
         slots = [
             {"id": "P1", "x": 10, "y": 10, "w": 30, "h": 30},

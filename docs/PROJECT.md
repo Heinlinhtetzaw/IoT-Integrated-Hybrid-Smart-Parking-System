@@ -20,9 +20,11 @@ The application starts in `main.py`, which parses command-line options and owns 
 
 ## Runtime Configuration
 
-The default source is USB camera index `1`; pass `--source 0` or a video path to override it. `--threshold` controls traditional detection, while `--smoothing-frames` controls the number of consistent frames required before a state change. Driver window size and entrance orientation are configurable with `--driver-width`, `--driver-height`, and `--driver-entry` (`bottom`, `top`, `left`, or `right`). Use `--no-driver-display` for dashboard-only operation and `--driver-fullscreen` for an entry monitor.
+The default source is USB camera index `1`; pass `--source 0` or a video path to override it. `--threshold` controls traditional detection, while `--smoothing-frames` controls the number of consistent frames required before a state change. Driver window size and entrance orientation are configurable with `--driver-width`, `--driver-height`, and `--driver-entry` (`bottom`, `top`, `left`, or `right`). Press `E` then click the driver map to save a precise entrance point; it overrides the side midpoint and is suitable for angled camera views. Use `--no-driver-display` for dashboard-only operation and `--driver-fullscreen` for an entry monitor.
 
 Slot ROI coordinates are tied to the source resolution, camera angle, and whether lens correction is enabled. Re-run the selector after changing any of these. Video files loop automatically during monitoring. Lens correction is disabled by default and uses profiles in `lens_calibration.json`, keyed by source (for example `camera:1`).
+
+In Custom Layout, select a driver-map bay to set it as a horizontal or vertical rectangle and resize it with `Ctrl` + `+` / `-`. These saved display-only settings do not modify occupancy detection regions.
 
 ## Development Notes
 

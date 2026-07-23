@@ -50,7 +50,7 @@ The driver availability display opens as a separate window by default. Use fulls
 python main.py --autostart --driver-fullscreen
 ```
 
-The guidance map assumes the parking entrance is at the bottom-center of the camera view. Change the entrance side when required:
+The guidance map defaults to the bottom-center of the view, but does not require a top-down camera. Press `E` while the dashboard is active, then click the actual entrance location in the driver map. The point is saved in `driver_layout.json`, and the nearest map edge determines the approach direction. This works with an angled (for example, 80-degree) camera view. You can still set a side-only default when required:
 
 ```powershell
 python main.py --autostart --driver-fullscreen --driver-entry left
@@ -59,6 +59,8 @@ python main.py --autostart --driver-layout camera
 ```
 
 Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Define Road Routes** in the admin dashboard (or press `V`) to click the connected road points used for driver guidance. A cyan ring marks a nearby endpoint and clicking snaps to it (within 18 pixels), making road intersections quick and reliable. Press `N` to finish each road, then `S` to save. The display finds the nearest confirmed available slot and highlights the shortest connected road path from the configured entrance. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a visible grid. Drag any rectangle in the driver window to reposition it; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout and the alternate option. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
+
+In **Custom Layout**, click a bay to select it, then press `H` for a horizontal rectangle or `V` for a vertical rectangle. Use `Ctrl` + `+` / `-` to resize the selected bay, and drag it to move it. The saved shape and size affect only the driver display, never the detection ROI in `parking_slots.json`.
 
 Start without the driver window when only the admin dashboard is needed:
 
