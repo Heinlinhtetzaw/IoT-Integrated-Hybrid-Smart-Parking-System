@@ -46,6 +46,18 @@ class _Model:
 
 
 class FourPointRoiTests(unittest.TestCase):
+    def test_yolo_switch_model_clears_previous_state_when_file_is_missing(self):
+        engine = YOLODetectionEngine.__new__(YOLODetectionEngine)
+        engine.model = object()
+        engine.vehicle_boxes = [(1, 2, 3, 4, "car", 0.8)]
+
+        loaded = engine.switch_model("missing-model-for-test.pt")
+
+        self.assertFalse(loaded)
+        self.assertIsNone(engine.model)
+        self.assertEqual(engine.vehicle_boxes, [])
+        self.assertIn("Model not found", engine.error)
+
     def test_normalize_preserves_four_points_and_derives_bounds(self):
         slots = normalize_slots([{
             "id": "A1",

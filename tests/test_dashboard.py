@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dashboard import (
+    ACTION_MODEL,
     ACTION_THRESHOLD,
     ACTION_THRESHOLD_DOWN,
     ACTION_THRESHOLD_UP,
@@ -53,8 +54,10 @@ class DashboardControlTests(unittest.TestCase):
             source_label="Camera 1",
             camera_running=False,
             yolo_available=True,
+            ai_model_label="best.pt",
         )
 
+        self.assertIn(ACTION_MODEL, renderer.buttons)
         self.assertNotIn(ACTION_THRESHOLD, renderer.buttons)
         self.assertNotIn(ACTION_THRESHOLD_DOWN, renderer.buttons)
         self.assertNotIn(ACTION_THRESHOLD_UP, renderer.buttons)

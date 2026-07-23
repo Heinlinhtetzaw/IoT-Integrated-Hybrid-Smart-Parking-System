@@ -14,6 +14,7 @@ try:
     from .lens_correction import LensCorrection
     from .dashboard import (
         ACTION_MODE,
+        ACTION_MODEL,
         ACTION_CAMERA_1,
         ACTION_CAMERA_2,
         ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
@@ -36,6 +37,8 @@ try:
     from .detection import (
         MODE_AI,
         MODE_TRADITIONAL,
+        BASE_MODEL_PATH,
+        CUSTOM_MODEL_PATH,
         TraditionalDetectionEngine,
         YOLODetectionEngine,
         load_slots,
@@ -54,6 +57,7 @@ except ImportError:
     from lens_correction import LensCorrection
     from dashboard import (
         ACTION_MODE,
+        ACTION_MODEL,
         ACTION_CAMERA_1,
         ACTION_CAMERA_2,
         ACTION_LOAD_VIDEO, ACTION_LENS_CORRECTION,
@@ -76,6 +80,8 @@ except ImportError:
     from detection import (
         MODE_AI,
         MODE_TRADITIONAL,
+        BASE_MODEL_PATH,
+        CUSTOM_MODEL_PATH,
         TraditionalDetectionEngine,
         YOLODetectionEngine,
         load_slots,
@@ -111,6 +117,7 @@ class SmartParkingApp:
         driver_layout="custom",
         lens_correction=False,
         lens_calibration_path=DEFAULT_LENS_CALIBRATION_PATH,
+        model_path=None,
     ):
         self.camera = CameraSource(source)
         self.lens_calibration_path = Path(lens_calibration_path)
@@ -121,7 +128,7 @@ class SmartParkingApp:
         self.analytics = ParkingAnalytics(smoothing_frames=smoothing_frames)
         self.analytics.reset_slots(self.slots)
         self.traditional_engine = TraditionalDetectionEngine(self.threshold)
-        self.ai_engine = YOLODetectionEngine()
+        self.ai_engine = YOLODetectionEngine(model_path=model_path) if model_path else YOLODetectionEngine()
         self.dashboard = DashboardRenderer(width, height)
         self.driver_display = DriverDisplayRenderer(
             driver_width,
@@ -290,6 +297,16 @@ class SmartParkingApp:
         self.analytics.add_event(datetime.now(), f"Engine: {self.active_mode}")
         print(f"Active detection engine: {self.active_mode}")
 
+    def switch_ai_model(self):
+        current_model = self.ai_engine.model_path.resolve()
+        next_model = BASE_MODEL_PATH if current_model == CUSTOM_MODEL_PATH.resolve() else CUSTOM_MODEL_PATH
+        loaded = self.ai_engine.switch_model(next_model)
+        message = f"AI model: {next_model.name}"
+        if not loaded:
+            message = f"{message} ({self.ai_engine.error})"
+        self.analytics.add_event(datetime.now(), message)
+        print(message)
+
     def toggle_driver_layout(self):
         current_index = LAYOUT_MODES.index(self.driver_display.layout_mode)
         self.driver_display.layout_mode = LAYOUT_MODES[(current_index + 1) % len(LAYOUT_MODES)]
@@ -348,6 +365,8 @@ class SmartParkingApp:
             self.open_guidance_editor()
         elif action == ACTION_MODE:
             self.switch_mode()
+        elif action == ACTION_MODEL:
+            self.switch_ai_model()
         elif action == ACTION_THRESHOLD:
             self.input_threshold()
         elif action == ACTION_THRESHOLD_DOWN:
@@ -481,6 +500,7 @@ class SmartParkingApp:
             lens_correction_label=self.lens_correction.status_label,
             camera_error=error,
             yolo_available=self.ai_engine.available,
+            ai_model_label=self.ai_engine.model_path.name,
             traditional_summary=traditional_stats(self.traditional_results),
             vehicle_boxes=vehicle_boxes,
         )
@@ -715,6 +735,11 @@ def build_parser():
         default=str(DEFAULT_LENS_CALIBRATION_PATH),
         help="Path to the lens calibration JSON file",
     )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="YOLO model path for AI mode; defaults to best.pt when present, otherwise yolov8n.pt",
+    )
     return parser
 
 
@@ -734,6 +759,7 @@ def main():
         driver_layout=args.driver_layout,
         lens_correction=args.undistort,
         lens_calibration_path=args.lens_calibration,
+        model_path=args.model,
     )
     app.run(
         autostart=args.autostart,

@@ -13,6 +13,7 @@ ACTION_START = "start_camera"
 ACTION_SELECT = "select_slots"
 ACTION_SELECT_ROADS = "select_roads"
 ACTION_MODE = "switch_mode"
+ACTION_MODEL = "switch_ai_model"
 ACTION_THRESHOLD = "input_threshold"
 ACTION_THRESHOLD_DOWN = "threshold_down"
 ACTION_THRESHOLD_UP = "threshold_up"
@@ -131,6 +132,7 @@ class DashboardRenderer:
         lens_correction_label="LENS OFF",
         camera_error="",
         yolo_available=False,
+        ai_model_label="best.pt",
         traditional_summary=(0, 0, 0),
         vehicle_boxes=(),
     ):
@@ -168,6 +170,7 @@ class DashboardRenderer:
             active_mode,
             threshold,
             yolo_available,
+            ai_model_label,
             traditional_summary,
             stats_right,
             controls_right,
@@ -362,6 +365,7 @@ class DashboardRenderer:
         active_mode,
         threshold,
         yolo_available,
+        ai_model_label,
         traditional_summary,
         left,
         right,
@@ -404,7 +408,20 @@ class DashboardRenderer:
                 1,
             )
         else:
-            yolo_y = min(bottom - 15, button_top + 97)
+            next_model = "USE YOLOV8N.PT" if str(ai_model_label).lower() == "best.pt" else "USE BEST.PT"
+            self._button(
+                canvas,
+                ACTION_MODEL,
+                next_model,
+                (left + 12, button_top + 75, right - 12, button_top + 104),
+                CYAN,
+            )
+            yolo_y = min(bottom - 8, button_top + 124)
+            _put_text(canvas, f"MODEL: {_truncate(ai_model_label, 12).upper()}", (left + 12, yolo_y), 0.34, MUTED, 1)
+
+            yolo_width = cv2.getTextSize(yolo_text, cv2.FONT_HERSHEY_SIMPLEX, 0.39, 1)[0][0]
+            _put_text(canvas, yolo_text, (right - 12 - yolo_width, yolo_y), 0.39, yolo_color, 1)
+            return
 
         _put_text(canvas, yolo_text, (left + 12, yolo_y), 0.39, yolo_color, 1)
 

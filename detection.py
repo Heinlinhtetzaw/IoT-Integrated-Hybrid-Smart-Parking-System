@@ -12,7 +12,9 @@ MIN_YOLO_CONFIDENCE = 0.25
 MIN_SLOT_INTERSECTION_RATIO = 0.08
 MIN_BOX_INTERSECTION_RATIO = 0.15
 PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_MODEL_PATH = PROJECT_ROOT / "yolov8n.pt"
+CUSTOM_MODEL_PATH = PROJECT_ROOT / "best.pt"
+BASE_MODEL_PATH = PROJECT_ROOT / "yolov8n.pt"
+DEFAULT_MODEL_PATH = CUSTOM_MODEL_PATH if CUSTOM_MODEL_PATH.exists() else BASE_MODEL_PATH
 
 
 def slot_id(slot, index):
@@ -181,6 +183,14 @@ class YOLODetectionEngine:
             self.model = None
             self.error = str(exc)
             return False
+
+    def switch_model(self, model_path):
+        """Unload the active model and load a different YOLO weight file."""
+        self.model_path = Path(model_path).resolve()
+        self.model = None
+        self.vehicle_boxes = []
+        self.error = "Not loaded"
+        return self.load()
 
     def detect(self, frame, slots):
         self.vehicle_boxes = []

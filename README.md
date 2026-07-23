@@ -9,7 +9,7 @@ A Python and OpenCV desktop application for monitoring parking-slot occupancy fr
 - Full USB-camera frame shown without cropping or aspect-ratio distortion
 - Webcam indexes and local video files as camera sources
 - Traditional pixel-density detection with an adjustable threshold
-- YOLO vehicle detection using the model in `yolov8n.pt`
+- YOLO vehicle detection using `best.pt` when present, with `yolov8n.pt` as the fallback model
 - Stable slot state after several consistent detection frames
 - Parking events, occupied duration, usage count, and heat map
 - Parking-slot IDs saved as `P1`, `P2`, `P3`, and so on
@@ -20,7 +20,7 @@ A Python and OpenCV desktop application for monitoring parking-slot occupancy fr
 
 - Python 3.9 or newer
 - A webcam or a local video file
-- The included `yolov8n.pt` model for AI mode
+- A YOLO model for AI mode: `best.pt` is preferred when present, otherwise `yolov8n.pt` is used
 
 Install the Python packages:
 
@@ -42,6 +42,13 @@ Open the USB webcam immediately:
 
 ```powershell
 python main.py --autostart
+```
+
+Use a specific AI model:
+
+```powershell
+python main.py --model .\best.pt --autostart
+python main.py --model .\yolov8n.pt --autostart
 ```
 
 The driver availability display opens as a separate window by default. Use fullscreen mode for a parking-entry LED monitor:
@@ -148,7 +155,7 @@ python slots_selection_section.py
 
 **Traditional** converts each frame to an adaptive binary image and compares the white-pixel count inside each parking ROI with the threshold. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
 
-**AI-Powered** runs YOLO once on the full camera frame, then marks a slot occupied when a supported vehicle detection lands inside or overlaps the configured ROI. The model path is resolved from the project root, so the application can be started from another working directory.
+**AI-Powered** runs YOLO once on the full camera frame, then marks a slot occupied when a supported vehicle detection lands inside or overlaps the configured ROI. By default, the model path resolves to `best.pt` in the project root when it exists, otherwise `yolov8n.pt`; pass `--model` to use a specific weights file.
 
 Slot status is smoothed over three consistent frames by default. This prevents a single noisy frame from immediately creating an enter or leave event.
 
@@ -169,12 +176,13 @@ data/                       Local sample videos and reference images (ignored)
 docs/
   PROJECT.md                  Architecture and runtime notes
   adr/                        Architecture decision records
-yolov8n.pt                    YOLO model
+best.pt                       Custom YOLO model, preferred for AI mode when present
+yolov8n.pt                    Base YOLO model fallback
 ```
 
 ## Troubleshooting
 
 - If the USB webcam does not open, close other applications using it and confirm Windows still assigns it index `1`.
-- If AI mode shows `YOLO OFFLINE`, install `ultralytics` and confirm `yolov8n.pt` is in the project root.
+- If AI mode shows `YOLO OFFLINE`, install `ultralytics` and confirm `best.pt` or `yolov8n.pt` is in the project root, or pass a valid `--model` path.
 - If detection is unstable, increase `--smoothing-frames` or tune the traditional threshold.
 - Parking rectangles are tied to the source frame resolution. Reselect slots after changing to a source with a different resolution or camera angle.
