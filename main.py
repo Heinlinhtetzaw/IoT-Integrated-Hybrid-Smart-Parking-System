@@ -511,8 +511,13 @@ class SmartParkingApp:
         self.driver_window_visible = True
 
     def on_driver_mouse(self, event, x, y, flags, param):
-        """The driver window is intentionally display-only."""
-        return
+        if not self.driver_entry_selection_active or event != cv2.EVENT_LBUTTONDOWN:
+            return
+        if self.driver_display.set_entry_point(x, y):
+            self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
+            self.analytics.add_event(datetime.now(), "Saved driver entry point")
+            print("Driver entry point saved.")
+        self.driver_entry_selection_active = False
 
     def close_driver_window(self):
         try:
@@ -622,10 +627,25 @@ class SmartParkingApp:
                 self.close_driver_window()
             else:
                 self.open_driver_window()
+        elif key == ord("e"):
+            self.driver_entry_selection_active = True
+            if not self.driver_window_visible:
+                self.open_driver_window()
+            self.analytics.add_event(datetime.now(), "Click driver map to set entry")
+            print("Click the driver guidance map to save the entry point.")
         elif key == ord("g"):
             self.driver_display.snap_to_grid = not self.driver_display.snap_to_grid
             state = "enabled" if self.driver_display.snap_to_grid else "disabled"
             print(f"Driver display grid alignment {state}.")
+        elif key == ord("i"):
+            entry_id = self.driver_display.cycle_entry()
+            if entry_id is not None:
+                self.analytics.add_event(datetime.now(), f"Active entry: {entry_id}")
+                print(f"Active driver entry: {entry_id}")
+            else:
+                print("No configured driver entries to cycle.")
+        elif key == ord("o"):
+            self.toggle_driver_layout()
         elif key in (ord("+"), ord("=")):
             self.set_threshold(self.threshold + THRESHOLD_STEP)
         elif key in (ord("-"), ord("_")):

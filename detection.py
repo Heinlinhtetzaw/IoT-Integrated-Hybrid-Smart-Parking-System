@@ -9,6 +9,8 @@ MODE_TRADITIONAL = "Traditional"
 MODE_AI = "AI-Powered"
 VEHICLE_LABELS = {"car", "truck", "bus", "motorcycle", "vehicle"}
 MIN_YOLO_CONFIDENCE = 0.25
+MIN_SLOT_INTERSECTION_RATIO = 0.08
+MIN_BOX_INTERSECTION_RATIO = 0.15
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_MODEL_PATH = PROJECT_ROOT / "yolov8n.pt"
 
@@ -185,58 +187,69 @@ class YOLODetectionEngine:
         if self.model is None:
             return [self._offline_result(slot, index) for index, slot in enumerate(slots)]
 
-        results = [None] * len(slots)
-        crops = []
-        metadata = []
+        detections = self.model(frame, verbose=False, conf=MIN_YOLO_CONFIDENCE)
+        detections = detections[0] if detections else None
+        vehicle_detections = self._vehicle_detections(detections)
+        results = []
 
         for index, slot in enumerate(slots):
-            clipped = clipped_slot_rect(slot, frame.shape)
-            if clipped is None:
-                results[index] = self._offline_result(slot, index, "invalid slot")
+            polygon = clipped_slot_polygon(slot, frame.shape)
+            if polygon is None:
+                results.append(self._offline_result(slot, index, "invalid slot"))
                 continue
-            x1, y1, x2, y2 = clipped
-            crops.append(frame[y1:y2, x1:x2])
-            metadata.append((index, slot, x1, y1))
 
-        detections_by_crop = self.model(crops, verbose=False, conf=MIN_YOLO_CONFIDENCE) if crops else []
-        for detections, (index, slot, crop_x, crop_y) in zip(detections_by_crop, metadata):
             best_confidence = 0.0
             best_label = "empty"
-            names = detections.names
 
-            for box in detections.boxes:
-                class_id = int(box.cls[0])
-                label = str(names[class_id]).lower()
-                if label not in VEHICLE_LABELS:
+            for detection in vehicle_detections:
+                match = vehicle_overlaps_slot(detection["box"], polygon)
+                if not match:
                     continue
 
-                x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-                polygon = np.array(slot_points(slot), dtype=np.int32)
-                center = (crop_x + (x1 + x2) / 2, crop_y + (y1 + y2) / 2)
-                if cv2.pointPolygonTest(polygon, center, False) < 0:
-                    continue
-                confidence = float(box.conf[0])
-                self.vehicle_boxes.append((
-                    int(crop_x + x1),
-                    int(crop_y + y1),
-                    int(crop_x + x2),
-                    int(crop_y + y2),
-                    label,
-                    confidence,
-                ))
+                confidence = detection["confidence"]
                 if confidence > best_confidence:
                     best_confidence = confidence
-                    best_label = f"{label} {confidence:.2f}"
+                    best_label = f"{detection['label']} {confidence:.2f}"
 
             occupied = best_confidence >= MIN_YOLO_CONFIDENCE
-            results[index] = {
+            results.append({
                 "slot_id": slot_id(slot, index),
                 "slot": slot,
                 "occupied": occupied,
                 "score": best_confidence,
                 "label": best_label if occupied else "empty",
-            }
+            })
         return results
+
+    def _vehicle_detections(self, detections):
+        if detections is None:
+            return []
+
+        vehicles = []
+        names = detections.names
+        for box in detections.boxes:
+            class_id = int(box.cls[0])
+            label = str(names[class_id]).lower()
+            if label not in VEHICLE_LABELS:
+                continue
+
+            x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+            confidence = float(box.conf[0])
+            vehicle_box = (float(x1), float(y1), float(x2), float(y2))
+            vehicles.append({
+                "box": vehicle_box,
+                "label": label,
+                "confidence": confidence,
+            })
+            self.vehicle_boxes.append((
+                int(x1),
+                int(y1),
+                int(x2),
+                int(y2),
+                label,
+                confidence,
+            ))
+        return vehicles
 
     @staticmethod
     def _offline_result(slot, index, label="AI offline"):
@@ -247,6 +260,34 @@ class YOLODetectionEngine:
             "score": 0,
             "label": label,
         }
+
+
+def vehicle_overlaps_slot(box, slot_polygon):
+    """Return True when a full-frame vehicle box plausibly occupies a slot."""
+    x1, y1, x2, y2 = box
+    center = ((x1 + x2) / 2, (y1 + y2) / 2)
+    bottom_center = ((x1 + x2) / 2, y2)
+    if (
+        cv2.pointPolygonTest(slot_polygon, center, False) >= 0
+        or cv2.pointPolygonTest(slot_polygon, bottom_center, False) >= 0
+    ):
+        return True
+
+    box_polygon = np.array(
+        [(x1, y1), (x2, y1), (x2, y2), (x1, y2)],
+        dtype=np.float32,
+    )
+    slot_polygon = np.array(slot_polygon, dtype=np.float32)
+    intersection_area, _ = cv2.intersectConvexConvex(slot_polygon, box_polygon)
+    if intersection_area <= 0:
+        return False
+
+    slot_area = max(1.0, abs(cv2.contourArea(slot_polygon)))
+    box_area = max(1.0, abs(cv2.contourArea(box_polygon)))
+    return (
+        intersection_area / slot_area >= MIN_SLOT_INTERSECTION_RATIO
+        and intersection_area / box_area >= MIN_BOX_INTERSECTION_RATIO
+    )
 
 
 def summarize_results(results):

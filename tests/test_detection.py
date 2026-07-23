@@ -7,7 +7,42 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from detection import TraditionalDetectionEngine, normalize_slots
+from detection import TraditionalDetectionEngine, YOLODetectionEngine, normalize_slots
+
+
+class _ArrayLike:
+    def __init__(self, values):
+        self.values = np.array(values, dtype=np.float32)
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self.values
+
+
+class _Box:
+    def __init__(self, xyxy, class_id=2, confidence=0.82):
+        self.xyxy = [_ArrayLike(xyxy)]
+        self.cls = [class_id]
+        self.conf = [confidence]
+
+
+class _Detections:
+    names = {2: "car"}
+
+    def __init__(self, boxes):
+        self.boxes = boxes
+
+
+class _Model:
+    def __init__(self, detections):
+        self.detections = detections
+        self.calls = []
+
+    def __call__(self, source, **kwargs):
+        self.calls.append((source, kwargs))
+        return [self.detections]
 
 
 class FourPointRoiTests(unittest.TestCase):
@@ -46,6 +81,29 @@ class FourPointRoiTests(unittest.TestCase):
 
         self.assertEqual(result["score"], 1)
         self.assertTrue(result["occupied"])
+
+    def test_yolo_runs_once_on_the_full_frame_and_assigns_boxes_to_slots(self):
+        frame = np.zeros((120, 160, 3), dtype=np.uint8)
+        slot = {
+            "id": "P1",
+            "x": 0,
+            "y": 70,
+            "w": 100,
+            "h": 30,
+            "points": [[0, 70], [100, 70], [100, 100], [0, 100]],
+        }
+        model = _Model(_Detections([_Box([20, 10, 80, 80])]))
+        engine = YOLODetectionEngine.__new__(YOLODetectionEngine)
+        engine.model = model
+        engine.vehicle_boxes = []
+
+        result = engine.detect(frame, [slot])[0]
+
+        self.assertIs(model.calls[0][0], frame)
+        self.assertFalse(isinstance(model.calls[0][0], list))
+        self.assertTrue(result["occupied"])
+        self.assertEqual(result["label"], "car 0.82")
+        self.assertEqual(engine.vehicle_boxes, [(20, 10, 80, 80, "car", 0.82)])
 
 
 if __name__ == "__main__":

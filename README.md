@@ -58,7 +58,7 @@ python main.py --autostart --driver-snap-to-grid --driver-grid-size 40
 python main.py --autostart --driver-layout camera
 ```
 
-Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Define Road Routes** in the admin dashboard (or press `V`) to click connected road points. Press `E`, then click the camera view to add each named physical entry point; press `N` to finish a road and `S` to save. The display recommends the available slot with the shortest connected road distance from the active entry, and `I` cycles through configured entries. A cyan ring marks an endpoint snap (within 18 pixels), making intersections reliable. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a visible grid. Drag any rectangle in the driver window to reposition it; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout and the alternate option. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
+Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Guidance** in the admin dashboard (or press `V`) to click connected road points. Press `E`, then click the camera view to add each named physical entry point; press `N` to finish a road and `S` to save. The display recommends the available slot with the shortest connected road distance from the active entry, and `I` cycles through configured entries. A cyan ring marks an endpoint snap (within 18 pixels), making intersections reliable. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a visible grid. Use the **Custom Grid** tab in the Guidance editor to reposition spaces; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
 
 Custom Layout is the default driver-display map. Use the **Custom Grid** tab in Guidance Editor to arrange its bays; the Driver Guidance window is view-only.
 
@@ -116,9 +116,18 @@ Relative video paths are checked from the current directory, project root, and `
 - `S`: open slot selection
 - `V`: open road-network selection
 - `D`: close or reopen the separate driver display
+- `E`: choose a manual entry point by clicking the driver map
+- `I`: cycle through configured road-network entries
 - `L`: toggle optional lens correction
+- `O`: switch the driver display between Custom Layout and Camera Overlay
 - `+` / `-`: adjust threshold
 - `Q` or `Esc`: close the application
+
+## Run Tests
+
+```powershell
+python -m unittest discover -s tests -v
+```
 
 ## Select Parking Slots
 
@@ -139,7 +148,7 @@ python slots_selection_section.py
 
 **Traditional** converts each frame to an adaptive binary image and compares the white-pixel count inside each parking ROI with the threshold. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
 
-**AI-Powered** runs YOLO on each parking-slot bounding crop and marks the slot occupied when a supported vehicle detection has its center inside the configured ROI. The model path is resolved from the project root, so the application can be started from another working directory.
+**AI-Powered** runs YOLO once on the full camera frame, then marks a slot occupied when a supported vehicle detection lands inside or overlaps the configured ROI. The model path is resolved from the project root, so the application can be started from another working directory.
 
 Slot status is smoothed over three consistent frames by default. This prevents a single noisy frame from immediately creating an enter or leave event.
 
