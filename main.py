@@ -22,11 +22,9 @@ try:
         ACTION_EDITOR_CAMERA,
         ACTION_EDITOR_CUSTOM,
         ACTION_EDITOR_ENTRY,
-        ACTION_EDITOR_ROAD,
         ACTION_EDITOR_SAVE,
         ACTION_GUIDANCE_EDITOR,
         ACTION_SELECT,
-        ACTION_SELECT_ROADS,
         ACTION_SOURCE_MENU,
         ACTION_START,
         ACTION_THRESHOLD,
@@ -65,11 +63,9 @@ except ImportError:
         ACTION_EDITOR_CAMERA,
         ACTION_EDITOR_CUSTOM,
         ACTION_EDITOR_ENTRY,
-        ACTION_EDITOR_ROAD,
         ACTION_EDITOR_SAVE,
         ACTION_GUIDANCE_EDITOR,
         ACTION_SELECT,
-        ACTION_SELECT_ROADS,
         ACTION_SOURCE_MENU,
         ACTION_START,
         ACTION_THRESHOLD,
@@ -155,7 +151,6 @@ class SmartParkingApp:
         self.guidance_editor_active = False
         self.editor_routes = []
         self.editor_entries = []
-        self.editor_current_route = []
         self.editor_entry_mode = False
         self.editor_selected_entry_id = None
         self.editor_move_entry_mode = False
@@ -229,35 +224,10 @@ class SmartParkingApp:
             if selector_completed:
                 self.start_camera()
 
-    def select_roads(self):
-        self.camera.release()
-        self.current_frame = None
-        selector_path = BASE_DIR / "roads_selection_section.py"
-        selector_completed = False
-        try:
-            command = [
-                sys.executable,
-                str(selector_path),
-                str(self.camera.source),
-                "--lens-calibration",
-                str(self.lens_calibration_path),
-            ]
-            if self.lens_correction.enabled:
-                command.append("--undistort")
-            subprocess.run(command, check=True)
-            selector_completed = True
-        except subprocess.CalledProcessError as exc:
-            self.analytics.add_event(datetime.now(), f"Road selector failed ({exc.returncode})")
-        finally:
-            self.driver_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
-            if selector_completed:
-                self.start_camera()
-
     def open_guidance_editor(self):
         self.guidance_editor_active = True
         self.editor_routes = load_routes(ROUTES_PATH)
         self.editor_entries = load_entries(ROUTES_PATH)
-        self.editor_current_route = []
         self.editor_entry_mode = False
         self.editor_selected_entry_id = None
         self.editor_move_entry_mode = False
@@ -265,9 +235,6 @@ class SmartParkingApp:
         self.custom_editor_display.load_positions(DRIVER_LAYOUT_PATH)
 
     def save_guidance_editor(self):
-        if len(self.editor_current_route) >= 2:
-            self.editor_routes.append(self.editor_current_route)
-            self.editor_current_route = []
         save_routes(ROUTES_PATH, self.editor_routes, self.editor_entries)
         self.driver_display.set_routes(self.editor_routes, self.editor_entries)
         self.custom_editor_display.set_routes(self.editor_routes, self.editor_entries)
@@ -275,7 +242,7 @@ class SmartParkingApp:
         self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
         if self.guidance_editor_mode == "custom":
             self.driver_display.layout_mode = "custom"
-        self.analytics.add_event(datetime.now(), "Saved road guidance")
+        self.analytics.add_event(datetime.now(), "Saved guidance")
 
     def handle_guidance_editor_action(self, action):
         if action == ACTION_EDITOR_CAMERA:
@@ -285,8 +252,6 @@ class SmartParkingApp:
             self.driver_display.layout_mode = "custom"
         elif action == ACTION_EDITOR_ENTRY:
             self.editor_entry_mode = True
-        elif action == ACTION_EDITOR_ROAD:
-            self.editor_entry_mode = False
         elif action == ACTION_EDITOR_SAVE:
             self.save_guidance_editor()
         elif action == ACTION_EDITOR_BACK:
@@ -359,8 +324,6 @@ class SmartParkingApp:
             self.start_camera()
         elif action == ACTION_SELECT:
             self.select_slots()
-        elif action == ACTION_SELECT_ROADS:
-            self.select_roads()
         elif action == ACTION_GUIDANCE_EDITOR:
             self.open_guidance_editor()
         elif action == ACTION_MODE:
@@ -421,8 +384,6 @@ class SmartParkingApp:
             if self.editor_entry_mode:
                 self.editor_entries.append({"id": f"E{len(self.editor_entries) + 1}", "point": list(point)})
                 self.editor_entry_mode = False
-            else:
-                self.editor_current_route.append(list(point))
             return
         if event == cv2.EVENT_MOUSEWHEEL:
             delta = (flags >> 16) & 0xFFFF
@@ -477,9 +438,7 @@ class SmartParkingApp:
             return self.dashboard.render_guidance_editor(
                 self.current_frame,
                 self.slots,
-                self.editor_routes,
                 self.editor_entries,
-                self.editor_current_route,
                 self.editor_entry_mode,
                 self.guidance_editor_mode,
                 custom_canvas,
@@ -618,19 +577,8 @@ class SmartParkingApp:
             elif key in (127, 8) and self.editor_selected_entry_id:
                 self.editor_entries = [entry for entry in self.editor_entries if entry["id"] != self.editor_selected_entry_id]
                 self.editor_selected_entry_id = None
-            elif key == ord("n"):
-                if len(self.editor_current_route) >= 2:
-                    self.editor_routes.append(self.editor_current_route)
-                    self.editor_current_route = []
-            elif key in (ord("u"), 8):
-                if self.editor_current_route:
-                    self.editor_current_route.pop()
-                elif self.editor_routes:
-                    self.editor_routes.pop()
             elif key == ord("r"):
-                self.editor_routes = []
                 self.editor_entries = []
-                self.editor_current_route = []
             elif key == ord("s"):
                 self.save_guidance_editor()
             return

@@ -65,7 +65,7 @@ python main.py --autostart --driver-snap-to-grid --driver-grid-size 40
 python main.py --autostart --driver-layout camera
 ```
 
-Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Guidance** in the admin dashboard (or press `V`) to click connected road points. Press `E`, then click the camera view to add each named physical entry point; press `N` to finish a road and `S` to save. The display recommends the available slot with the shortest connected road distance from the active entry, and `I` cycles through configured entries. A cyan ring marks an endpoint snap (within 18 pixels), making intersections reliable. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a visible grid. Use the **Custom Grid** tab in the Guidance editor to reposition spaces; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
+Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Guidance** in the admin dashboard (or press `V`) to add named physical entry points and save them with `S`. The display recommends the available slot from the active entry, and `I` cycles through configured entries. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a visible grid. Use the **Custom Grid** tab in the Guidance editor to reposition spaces; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
 
 Custom Layout is the default driver-display map. Use the **Custom Grid** tab in Guidance Editor to arrange its bays; the Driver Guidance window is view-only.
 
@@ -114,17 +114,17 @@ Relative video paths are checked from the current directory, project root, and `
 
 - **Start Camera**: opens or restarts the configured source
 - **Select Slots**: pauses monitoring, opens the slot selection tool, then automatically resumes the active source when it closes
-- **Roads**: pauses monitoring and opens the road-network editor; click road points, press `N` to finish each connected road, and `S` to save
+- **Guidance**: opens entry-point and custom driver-layout editing
 - **Switch Engine**: changes between Traditional and AI-Powered detection
 - **- / +**: changes the traditional threshold by 25
 - **Threshold value**: opens exact numeric input
 - **Recent Events scrollbar**: use the mouse wheel or click the scrollbar to browse older events
 - `M`: switch detection engine
 - `S`: open slot selection
-- `V`: open road-network selection
+- `V`: open Guidance editing
 - `D`: close or reopen the separate driver display
 - `E`: choose a manual entry point by clicking the driver map
-- `I`: cycle through configured road-network entries
+- `I`: cycle through configured entries
 - `L`: toggle optional lens correction
 - `O`: switch the driver display between Custom Layout and Camera Overlay
 - `+` / `-`: adjust threshold

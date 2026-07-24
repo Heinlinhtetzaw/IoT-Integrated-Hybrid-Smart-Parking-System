@@ -11,7 +11,6 @@ except ImportError:
 
 ACTION_START = "start_camera"
 ACTION_SELECT = "select_slots"
-ACTION_SELECT_ROADS = "select_roads"
 ACTION_MODE = "switch_mode"
 ACTION_MODEL = "switch_ai_model"
 ACTION_THRESHOLD = "input_threshold"
@@ -24,7 +23,6 @@ ACTION_CAMERA_2 = "camera_2"
 ACTION_LENS_CORRECTION = "lens_correction"
 ACTION_GUIDANCE_EDITOR = "guidance_editor"
 ACTION_EDITOR_ENTRY = "editor_entry"
-ACTION_EDITOR_ROAD = "editor_road"
 ACTION_EDITOR_SAVE = "editor_save"
 ACTION_EDITOR_BACK = "editor_back"
 ACTION_EDITOR_CAMERA = "editor_camera"
@@ -199,12 +197,12 @@ class DashboardRenderer:
                 return action
         return None
 
-    def render_guidance_editor(self, frame, slots, routes, entries, current_route, entry_mode, editor_mode="camera", custom_canvas=None):
-        """Render the admin-only road and entry authoring screen."""
+    def render_guidance_editor(self, frame, slots, entries, entry_mode, editor_mode="camera", custom_canvas=None):
+        """Render the admin-only entry and driver-layout editing screen."""
         canvas = custom_canvas.copy() if editor_mode == "custom" and custom_canvas is not None else np.full((self.height, self.width, 3), BG, dtype=np.uint8)
         self.buttons = {}
         title = "CUSTOM LAYOUT EDITOR" if editor_mode == "custom" else "CAMERA OVERLAY EDITOR"
-        subtitle = "Arrange driver-display bays; the driver window uses this layout." if editor_mode == "custom" else "Define roads and physical entry points on the camera image."
+        subtitle = "Arrange driver-display bays; the driver window uses this layout." if editor_mode == "custom" else "Define physical entry points on the camera image."
         cv2.rectangle(canvas, (24, 22), (self.width - 24, 86), SURFACE, -1)
         _put_text(canvas, title, (42, 52), 0.75, TEXT, 2)
         _put_text(canvas, subtitle, (42, 76), 0.42, MUTED, 1)
@@ -241,9 +239,6 @@ class DashboardRenderer:
                 points = np.array([point_to_view(point) for point in slot.get("points", [])], dtype=np.int32)
                 if len(points) >= 3:
                     cv2.polylines(canvas, [points], True, GREEN, 1, cv2.LINE_AA)
-            for route in routes + ([current_route] if current_route else []):
-                if len(route) >= 2:
-                    cv2.polylines(canvas, [np.array([point_to_view(point) for point in route], dtype=np.int32)], False, CYAN, 3, cv2.LINE_AA)
             for entry in entries:
                 point = point_to_view(entry["point"])
                 cv2.circle(canvas, point, 8, AMBER, -1, cv2.LINE_AA)
@@ -251,10 +246,9 @@ class DashboardRenderer:
             if entry_mode:
                 _put_text(canvas, "ENTRY MODE: click the physical driveway", (view_left + 16, view_top + 28), 0.5, AMBER, 2)
             else:
-                _put_text(canvas, "ROAD: click points, N finish | Click entry: M move, F rename, Del delete", (view_left + 16, view_top + 28), 0.42, TEXT, 1)
+                _put_text(canvas, "Click entry: M move, F rename, Del delete", (view_left + 16, view_top + 28), 0.42, TEXT, 1)
 
-        self._button(canvas, ACTION_EDITOR_ROAD, "ROAD MODE", (42, self.height - 88, 190, self.height - 52), CYAN)
-        self._button(canvas, ACTION_EDITOR_ENTRY, "ENTRY MODE", (202, self.height - 88, 350, self.height - 52), AMBER)
+        self._button(canvas, ACTION_EDITOR_ENTRY, "ENTRY MODE", (42, self.height - 88, 190, self.height - 52), AMBER)
         self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (self.width - 250, self.height - 88, self.width - 150, self.height - 52), GREEN)
         self._button(canvas, ACTION_EDITOR_BACK, "BACK", (self.width - 138, self.height - 88, self.width - 42, self.height - 52), LINE)
         return canvas

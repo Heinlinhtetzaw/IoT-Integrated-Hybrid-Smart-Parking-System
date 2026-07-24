@@ -5,6 +5,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dashboard import (
+    ACTION_EDITOR_BACK,
+    ACTION_EDITOR_CAMERA,
+    ACTION_EDITOR_CUSTOM,
+    ACTION_EDITOR_ENTRY,
+    ACTION_EDITOR_SAVE,
     ACTION_MODEL,
     ACTION_THRESHOLD,
     ACTION_THRESHOLD_DOWN,
@@ -61,6 +66,27 @@ class DashboardControlTests(unittest.TestCase):
         self.assertNotIn(ACTION_THRESHOLD, renderer.buttons)
         self.assertNotIn(ACTION_THRESHOLD_DOWN, renderer.buttons)
         self.assertNotIn(ACTION_THRESHOLD_UP, renderer.buttons)
+
+    def test_guidance_editor_does_not_render_road_mode(self):
+        renderer = DashboardRenderer()
+        renderer.render_guidance_editor(
+            frame=None,
+            slots=[],
+            entries=[],
+            entry_mode=False,
+        )
+
+        self.assertEqual(
+            set(renderer.buttons),
+            {
+                ACTION_EDITOR_CAMERA,
+                ACTION_EDITOR_CUSTOM,
+                ACTION_EDITOR_ENTRY,
+                ACTION_EDITOR_SAVE,
+                ACTION_EDITOR_BACK,
+            },
+        )
+        self.assertNotIn("editor_road", renderer.buttons)
 
 
 if __name__ == "__main__":
