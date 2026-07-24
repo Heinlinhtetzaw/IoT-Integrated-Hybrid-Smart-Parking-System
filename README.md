@@ -1,4 +1,4 @@
-# Hybrid Smart Parking Management System
+# Smart Parking Management system
 
 A Python and OpenCV desktop application for monitoring parking-slot occupancy from a webcam or video file. The application uses one dark admin dashboard for the live preview, controls, occupancy statistics, usage heat map, recent events, FPS, and detection-engine status.
 
@@ -14,6 +14,7 @@ A Python and OpenCV desktop application for monitoring parking-slot occupancy fr
 - Parking events, occupied duration, usage count, and heat map
 - Parking-slot IDs saved as `P1`, `P2`, `P3`, and so on
 - Slot selection with save, undo, and reset controls
+- Guidance editor for physical entry points and custom driver-map layout
 - Optional, camera-specific fisheye lens correction
 
 ## Requirements
@@ -65,7 +66,7 @@ python main.py --autostart --driver-snap-to-grid --driver-grid-size 40
 python main.py --autostart --driver-layout camera
 ```
 
-Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Guidance** in the admin dashboard (or press `V`) to add named physical entry points and save them with `S`. The display recommends the available slot from the active entry, and `I` cycles through configured entries. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a visible grid. Use the **Custom Grid** tab in the Guidance editor to reposition spaces; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
+Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Guidance** in the admin dashboard (or press `V`) to add named physical entry points and save them with `S`. The dashboard no longer includes Road Mode or road-polyline authoring. The display recommends the available slot from the active entry, and `I` cycles through configured entries. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a visible grid. Use the **Custom Grid** tab in the Guidance editor to reposition spaces; those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
 
 Custom Layout is the default driver-display map. Use the **Custom Grid** tab in Guidance Editor to arrange its bays; the Driver Guidance window is view-only.
 
@@ -169,6 +170,7 @@ analytics.py                Smoothing, events, durations, and usage
 dashboard.py                Single-window dashboard rendering and controls
 driver_display.py           LED-style parking availability display for drivers
 slots_selection_section.py  Parking-slot authoring tool
+roads_selection_section.py  Legacy standalone road-route authoring tool
 lens_correction.py          Camera-specific undistortion
 calibrate_fisheye.py        Checkerboard calibration helper
 parking_slots.json          Saved slot IDs and rectangles

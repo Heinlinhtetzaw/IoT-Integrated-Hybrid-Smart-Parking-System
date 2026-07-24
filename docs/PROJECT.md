@@ -1,4 +1,4 @@
-# Hybrid Smart Parking Management System
+# Smart Parking Management system
 
 ## Overview
 
@@ -24,7 +24,7 @@ The default source is USB camera index `1`; pass `--source 0` or a video path to
 
 Slot ROI coordinates are tied to the source resolution, camera angle, and whether lens correction is enabled. Re-run the selector after changing any of these. Video files loop automatically during monitoring. Lens correction is disabled by default and uses profiles in `lens_calibration.json`, keyed by source (for example `camera:1`).
 
-In Custom Layout, select a driver-map bay to set it as a horizontal or vertical rectangle and resize it with `Ctrl` + `+` / `-`. These saved display-only settings do not modify occupancy detection regions.
+In Custom Layout, select a driver-map bay to set it as a horizontal or vertical rectangle and resize it with `Ctrl` + `+` / `-`. These saved display-only settings do not modify occupancy detection regions. The dashboard Guidance editor no longer provides Road Mode; it focuses on physical entry points and custom driver-map layout.
 
 ## Development Notes
 
