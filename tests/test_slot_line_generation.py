@@ -4,6 +4,7 @@ from slots_selection_section import (
     STYLE_ONE_SIDE,
     STYLE_TWO_SIDES,
     generate_line_slots,
+    is_delete_key,
     scale_slot,
 )
 
@@ -54,6 +55,11 @@ class SlotLineGenerationTests(unittest.TestCase):
         self.assertGreater(stretched["w"], slot["w"])
         self.assertLess(narrowed["w"], slot["w"])
         self.assertGreater(deeper["h"], slot["h"])
+
+    def test_delete_key_supports_windows_extended_code_and_d_shortcut(self):
+        self.assertTrue(is_delete_key(3014656, 0))
+        self.assertTrue(is_delete_key(65535, 255))
+        self.assertTrue(is_delete_key(ord("d"), ord("d")))
 
 if __name__ == "__main__":
     unittest.main()

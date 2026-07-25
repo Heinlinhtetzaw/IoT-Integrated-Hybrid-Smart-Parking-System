@@ -30,6 +30,7 @@ try:
         ACTION_THRESHOLD,
         ACTION_THRESHOLD_DOWN,
         ACTION_THRESHOLD_UP,
+        ACTION_DRIVER_ALIGNMENT,
         DashboardRenderer,
     )
     from .detection import (
@@ -71,6 +72,7 @@ except ImportError:
         ACTION_THRESHOLD,
         ACTION_THRESHOLD_DOWN,
         ACTION_THRESHOLD_UP,
+        ACTION_DRIVER_ALIGNMENT,
         DashboardRenderer,
     )
     from detection import (
@@ -315,6 +317,24 @@ class SmartParkingApp:
         self.traditional_engine.threshold_pixel = self.threshold
         print(f"Threshold set to: {self.threshold}")
 
+    def input_driver_alignment_threshold(self):
+        root = Tk()
+        root.withdraw()
+        try:
+            value = simpledialog.askinteger(
+                "Driver Display Alignment",
+                "Align nearby slot edges within this many source pixels:",
+                initialvalue=int(round(self.driver_display.alignment_threshold)),
+                minvalue=0,
+                maxvalue=80,
+                parent=root,
+            )
+        finally:
+            root.destroy()
+        if value is not None:
+            self.driver_display.set_alignment_threshold(value)
+            print(f"Driver display alignment set to: {value}px")
+
     def handle_action(self, action):
         if action == ACTION_SOURCE_MENU:
             self.source_menu_open = not self.source_menu_open
@@ -345,6 +365,8 @@ class SmartParkingApp:
             self.set_threshold(self.threshold - THRESHOLD_STEP)
         elif action == ACTION_THRESHOLD_UP:
             self.set_threshold(self.threshold + THRESHOLD_STEP)
+        elif action == ACTION_DRIVER_ALIGNMENT:
+            self.input_driver_alignment_threshold()
 
     def on_mouse(self, event, x, y, flags, param):
         if self.guidance_editor_active:
@@ -497,6 +519,7 @@ class SmartParkingApp:
             yolo_available=self.ai_engine.available,
             ai_model_label=self.ai_engine.model_path.name,
             traditional_summary=traditional_stats(self.traditional_results),
+            driver_alignment_threshold=self.driver_display.alignment_threshold,
             vehicle_boxes=vehicle_boxes,
         )
 

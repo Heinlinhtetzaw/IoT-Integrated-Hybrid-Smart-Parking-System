@@ -32,6 +32,12 @@ MIN_SLOT_DEPTH = 20
 MAX_SLOT_DEPTH = 260
 DEFAULT_SLOT_DEPTH = 90
 EDIT_SCALE_STEP = 1.08
+DELETE_KEYS = (127, 65535, 3014656)
+
+
+def is_delete_key(raw_key, key):
+    """Accept Delete from OpenCV's platform-specific key code formats."""
+    return raw_key in DELETE_KEYS or key in (ord("d"), ord("D"))
 
 
 def generate_line_slots(start, end, count, style, slot_depth, next_id):
@@ -194,7 +200,7 @@ class SlotSelector:
         cv2.putText(self.image, mode_label, (39, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.58, mode_color, 2, cv2.LINE_AA)
         depths = f"H {self.horizontal_line_depth}px  V {self.vertical_line_depth}px"
         cv2.putText(self.image, f"{style_label}  |  {depths}", (150, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (235, 245, 238), 1, cv2.LINE_AA)
-        cv2.putText(self.image, "M manual  L slot row  X edit  1/2 style  U undo  Del delete  drag corners", (24, 64), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (185, 205, 190), 1, cv2.LINE_AA)
+        cv2.putText(self.image, "M manual  L slot row  X edit  1/2 style  U undo  D/Del delete  drag corners", (24, 64), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (185, 205, 190), 1, cv2.LINE_AA)
 
     def on_mouse(self, event, x, y, flags, param):
         if self.mode == MODE_EDIT:
@@ -439,12 +445,13 @@ class SlotSelector:
             cv2.setTrackbarMin("Vertical line distance", WINDOW_NAME, MIN_SLOT_DEPTH)
         cv2.setMouseCallback(WINDOW_NAME, self.on_mouse)
         print(f"Click four corners in manual mode or press L for slot-row generation ({self.lens_correction.status_label}).")
-        print("M manual | L slot row | X edit | 1 one-side | 2 two-sides | S save | U undo | Del delete | Q/Esc quit")
+        print("M manual | L slot row | X edit | 1 one-side | 2 two-sides | S save | U undo | D/Del delete | Q/Esc quit")
 
         try:
             while True:
                 cv2.imshow(WINDOW_NAME, self.image)
-                key = cv2.waitKey(20) & 0xFF
+                raw_key = cv2.waitKeyEx(20)
+                key = raw_key & 0xFF
                 if key in (ord("q"), 27):
                     break
                 if key == ord("s"):
@@ -465,7 +472,7 @@ class SlotSelector:
                     print("Parking style: two sides")
                 elif key in (ord("u"), 8):
                     self.undo()
-                elif key in (127,):
+                elif is_delete_key(raw_key, key):
                     self.delete_selected_slot()
                 elif key in (ord("+"), ord("=")):
                     self.edit_selected_slot(along_scale=EDIT_SCALE_STEP)

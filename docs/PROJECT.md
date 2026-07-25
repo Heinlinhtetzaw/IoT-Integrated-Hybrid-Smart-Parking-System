@@ -24,7 +24,7 @@ The default source is USB camera index `1`; pass `--source 0` or a video path to
 
 Slot ROI coordinates are tied to the source resolution, camera angle, and whether lens correction is enabled. Re-run the selector after changing any of these. Video files loop automatically during monitoring. Lens correction is disabled by default and uses profiles in `lens_calibration.json`, keyed by source (for example `camera:1`).
 
-The driver display defaults to the camera overlay layout, so slots and entry points use the same scale as the fitted video feed. Slot shape corrections are made in `slots_selection_section.py` with Edit mode rather than by moving display-only bays. The dashboard Guidance editor owns physical entry points.
+The driver display defaults to a camera-proportional miniature layout, so slots and entry points use one uniform source scale without video or detector-box overlays. For a readable driver view, it renders axis-aligned rectangles with median dimensions per orientation and groups nearby source slot edges using the `ALIGN` control in the admin dashboard; the 0-80 pixel setting does not alter the saved detection ROIs. Slot shape corrections are made in `slots_selection_section.py` with Edit mode rather than by moving display-only bays. The dashboard Guidance editor owns physical entry points.
 
 ## Development Notes
 

@@ -16,6 +16,7 @@ ACTION_MODEL = "switch_ai_model"
 ACTION_THRESHOLD = "input_threshold"
 ACTION_THRESHOLD_DOWN = "threshold_down"
 ACTION_THRESHOLD_UP = "threshold_up"
+ACTION_DRIVER_ALIGNMENT = "input_driver_alignment"
 ACTION_SOURCE_MENU = "source_menu"
 ACTION_LOAD_VIDEO = "load_video"
 ACTION_CAMERA_1 = "camera_1"
@@ -132,6 +133,7 @@ class DashboardRenderer:
         yolo_available=False,
         ai_model_label="best.pt",
         traditional_summary=(0, 0, 0),
+        driver_alignment_threshold=10,
         vehicle_boxes=(),
     ):
         canvas = np.full((self.height, self.width, 3), BG, dtype=np.uint8)
@@ -167,6 +169,7 @@ class DashboardRenderer:
             canvas,
             active_mode,
             threshold,
+            driver_alignment_threshold,
             yolo_available,
             ai_model_label,
             traditional_summary,
@@ -358,6 +361,7 @@ class DashboardRenderer:
         canvas,
         active_mode,
         threshold,
+        driver_alignment_threshold,
         yolo_available,
         ai_model_label,
         traditional_summary,
@@ -380,7 +384,21 @@ class DashboardRenderer:
             (button_left + third + gap, button_top, button_left + third * 2 + gap, button_top + 30),
         )
         self._button(canvas, ACTION_GUIDANCE_EDITOR, "GUIDANCE", (button_left + (third + gap) * 2, button_top, button_right, button_top + 30), CYAN)
-        self._button(canvas, ACTION_MODE, f"SWITCH TO {'AI' if active_mode == 'Traditional' else 'TRADITIONAL'}", (left + 12, button_top + 38, right - 12, button_top + 68), AMBER)
+        mode_right = right - 102
+        self._button(
+            canvas,
+            ACTION_MODE,
+            f"SWITCH TO {'AI' if active_mode == 'Traditional' else 'TRADITIONAL'}",
+            (left + 12, button_top + 38, mode_right, button_top + 68),
+            AMBER,
+        )
+        self._button(
+            canvas,
+            ACTION_DRIVER_ALIGNMENT,
+            f"ALIGN {int(round(driver_alignment_threshold))}PX",
+            (mode_right + gap, button_top + 38, right - 12, button_top + 68),
+            CYAN,
+        )
 
         yolo_text = "YOLO READY" if yolo_available else "YOLO OFFLINE"
         yolo_color = GREEN if yolo_available else RED

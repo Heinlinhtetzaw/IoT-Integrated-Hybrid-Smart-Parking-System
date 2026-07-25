@@ -36,6 +36,8 @@ MIN_GRID_SIZE = 20
 MAX_GRID_SIZE = 96
 CUSTOM_GRID_COLUMNS = 100
 CUSTOM_GRID_ROWS = 100
+DEFAULT_DISPLAY_ALIGNMENT_THRESHOLD = 10.0
+MAX_DISPLAY_ALIGNMENT_THRESHOLD = 80
 
 
 def _put_text(image, text, position, scale, color, thickness=1):
@@ -74,6 +76,7 @@ class DriverDisplayRenderer:
         grid_size=DEFAULT_GRID_SIZE,
         layout_mode="camera",
         auto_focus_guidance=True,
+        alignment_threshold=DEFAULT_DISPLAY_ALIGNMENT_THRESHOLD,
     ):
         self.width = max(640, int(width))
         self.height = max(420, int(height))
@@ -82,6 +85,7 @@ class DriverDisplayRenderer:
         self.grid_size = min(MAX_GRID_SIZE, max(MIN_GRID_SIZE, int(grid_size)))
         self.layout_mode = layout_mode if layout_mode in LAYOUT_MODES else "camera"
         self.auto_focus_guidance = auto_focus_guidance
+        self.alignment_threshold = self._clamp_alignment_threshold(alignment_threshold)
         self.slot_rects = {}
         self.slot_polygons = {}
         self.slot_centers = {}
@@ -105,7 +109,6 @@ class DriverDisplayRenderer:
         self.selected_slot_id = None
         self.entry_point_override = None
         self.camera_frame = None
-        self.vehicle_boxes = []
         self.active_map_bounds = self.map_bounds
         self.custom_view_offset = (0, 0)
         self.custom_world_size = (
@@ -114,6 +117,14 @@ class DriverDisplayRenderer:
         )
         self.source_bounds = (0.0, 0.0, 1.0, 1.0)
         self.camera_transform = None
+
+    @staticmethod
+    def _clamp_alignment_threshold(value):
+        return max(0.0, min(float(MAX_DISPLAY_ALIGNMENT_THRESHOLD), float(value)))
+
+    def set_alignment_threshold(self, value):
+        """Set the driver-only source-edge alignment tolerance in pixels."""
+        self.alignment_threshold = self._clamp_alignment_threshold(value)
 
     def set_entries(self, entries):
         """Set independently authored camera-space vehicle entry points."""
@@ -137,8 +148,12 @@ class DriverDisplayRenderer:
         return self.entries[self.active_entry_index]["id"]
 
     def render(self, slots, results, camera_running, camera_frame=None, vehicle_boxes=()):
+        """Render a camera-proportional miniature parking layout.
+
+        ``camera_frame`` provides the source dimensions only. Video pixels and
+        detector boxes are deliberately excluded from the driver display.
+        """
         self.camera_frame = camera_frame if self.layout_mode == "camera" else None
-        self.vehicle_boxes = list(vehicle_boxes or ())
         canvas = np.full((self.height, self.width, 3), BACKGROUND, dtype=np.uint8)
         cv2.rectangle(canvas, (18, 18), (self.width - 19, self.height - 19), PANEL, -1)
         self._build_layout(slots)
@@ -167,15 +182,16 @@ class DriverDisplayRenderer:
                 for result in results
                 if not result["occupied"] and not result.get("stabilizing")
             )
-            summary = f"FOLLOW ROAD TO {self.recommended_slot_id}   AVAILABLE {available}/{len(results)}"
+            summary = f"FOLLOW ENTRY GUIDE TO {self.recommended_slot_id}   AVAILABLE {available}/{len(results)}"
             summary_color = AVAILABLE
 
         summary_scale = min(0.64, self.width / 1400)
         size = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, summary_scale, 2)[0]
         _put_text(canvas, summary, (self.width - 42 - size[0], 64), summary_scale, summary_color, 2)
-        cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 2, cv2.LINE_AA)
+        cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 1, cv2.LINE_AA)
         if self.layout_mode == "camera":
-            _put_text(canvas, "CAMERA OVERLAY", (42, 102), 0.38, MUTED, 1)
+            alignment = int(round(self.alignment_threshold))
+            _put_text(canvas, f"MINIATURE PARKING LAYOUT  |  ALIGN {alignment}px", (42, 102), 0.38, MUTED, 1)
         elif self.snap_to_grid:
             _put_text(canvas, f"CUSTOM GRID {self.grid_size}px", (42, 102), 0.38, MUTED, 1)
         else:
@@ -200,7 +216,7 @@ class DriverDisplayRenderer:
             return
 
         if self.layout_mode == "camera":
-            self._build_camera_overlay_layout(slots)
+            self._build_camera_miniature_layout(slots)
             return
 
         self._clamp_custom_view_offset()
@@ -360,8 +376,73 @@ class DriverDisplayRenderer:
             "vertical" if current_shape == "horizontal" else "horizontal",
         )
 
-    def _build_camera_overlay_layout(self, slots):
-        """Preserve the camera overlay's source-relative slot geometry."""
+    @staticmethod
+    def _snap_nearby_edges(values, threshold):
+        """Return shared display edges for source coordinates within tolerance."""
+        groups = []
+        for value in sorted(float(value) for value in values):
+            if groups and abs(value - (sum(groups[-1]) / len(groups[-1]))) <= threshold:
+                groups[-1].append(value)
+            else:
+                groups.append([value])
+
+        snapped = {}
+        for group in groups:
+            aligned_value = sum(group) / len(group)
+            for value in group:
+                snapped[value] = aligned_value
+        return snapped
+
+    def _driver_display_bounds(self, slots):
+        """Render consistently sized rectangles without changing detection ROIs."""
+        bounds_by_id = {}
+        for index, slot in enumerate(slots):
+            points = np.asarray(slot_points(slot), dtype=np.float32)
+            left, top = np.min(points, axis=0)
+            right, bottom = np.max(points, axis=0)
+            current_id = slot_id(slot, index)
+            bounds_by_id[current_id] = (float(left), float(top), float(right), float(bottom))
+
+        # Parking bays with the same orientation represent one physical size.
+        # Use their median source dimensions to remove per-slot edit drift from
+        # the driver-only miniature while preserving every bay's center.
+        dimensions = {"horizontal": [], "vertical": []}
+        for left, top, right, bottom in bounds_by_id.values():
+            orientation = "horizontal" if right - left >= bottom - top else "vertical"
+            dimensions[orientation].append((right - left, bottom - top))
+
+        normalized_bounds = {}
+        for current_id, (left, top, right, bottom) in bounds_by_id.items():
+            orientation = "horizontal" if right - left >= bottom - top else "vertical"
+            widths, heights = zip(*dimensions[orientation])
+            width = float(np.median(widths))
+            height = float(np.median(heights))
+            center_x = (left + right) / 2
+            center_y = (top + bottom) / 2
+            normalized_bounds[current_id] = (
+                center_x - width / 2,
+                center_y - height / 2,
+                center_x + width / 2,
+                center_y + height / 2,
+            )
+
+        x_edges = [edge for left, _, right, _ in normalized_bounds.values() for edge in (left, right)]
+        y_edges = [edge for _, top, _, bottom in normalized_bounds.values() for edge in (top, bottom)]
+
+        snapped_x = self._snap_nearby_edges(x_edges, self.alignment_threshold)
+        snapped_y = self._snap_nearby_edges(y_edges, self.alignment_threshold)
+        return {
+            current_id: (
+                snapped_x[left],
+                snapped_y[top],
+                snapped_x[right],
+                snapped_y[bottom],
+            )
+            for current_id, (left, top, right, bottom) in normalized_bounds.items()
+        }
+
+    def _build_camera_miniature_layout(self, slots):
+        """Render an aligned rectangle-only miniature of the source parking layout."""
         map_left, map_top, map_right, map_bottom = self.map_bounds
         if self.camera_frame is not None and getattr(self.camera_frame, "ndim", 0) >= 2:
             source_height, source_width = self.camera_frame.shape[:2]
@@ -384,9 +465,19 @@ class DriverDisplayRenderer:
         def transform(point):
             return int(round(left + point[0] * scale)), int(round(top + point[1] * scale))
 
+        display_bounds = self._driver_display_bounds(slots)
         for index, slot in enumerate(slots):
             current_id = slot_id(slot, index)
-            polygon = np.array([transform(point) for point in slot_points(slot)], dtype=np.int32)
+            source_left, source_top, source_right, source_bottom = display_bounds[current_id]
+            polygon = np.array(
+                [
+                    transform((source_left, source_top)),
+                    transform((source_right, source_top)),
+                    transform((source_right, source_bottom)),
+                    transform((source_left, source_bottom)),
+                ],
+                dtype=np.int32,
+            )
             self.slot_polygons[current_id] = polygon
             x, y, width, height = cv2.boundingRect(polygon)
             self.slot_rects[current_id] = (x, y, x + width, y + height)
@@ -679,12 +770,10 @@ class DriverDisplayRenderer:
     def _draw_map_contents(self, canvas, slots, results, camera_running):
         left, top, right, bottom = self.active_map_bounds
         border_bounds = self.active_map_bounds if self.layout_mode == "camera" else self.map_bounds
-        self._draw_camera_background(canvas)
         cv2.rectangle(canvas, border_bounds[:2], border_bounds[2:], MAP_LINE, 1, cv2.LINE_AA)
         if self.layout_mode == "custom":
             self._draw_grid(canvas)
             self._draw_aisle(canvas)
-        self._draw_vehicle_boxes(canvas)
 
         if not slots:
             _centered_text(
@@ -711,9 +800,9 @@ class DriverDisplayRenderer:
             cv2.polylines(canvas, [polygon], True, border, border_width, cv2.LINE_AA)
 
             if current_id == self.recommended_slot_id:
-                cv2.polylines(canvas, [polygon], True, GUIDE, 4, cv2.LINE_AA)
-            if current_id == self.selected_slot_id and current_id != self.recommended_slot_id:
                 cv2.polylines(canvas, [polygon], True, GUIDE, 2, cv2.LINE_AA)
+            if current_id == self.selected_slot_id and current_id != self.recommended_slot_id:
+                cv2.polylines(canvas, [polygon], True, GUIDE, 1, cv2.LINE_AA)
             center = self.slot_centers[current_id]
             _centered_text(
                 canvas,
@@ -726,15 +815,6 @@ class DriverDisplayRenderer:
             )
 
         self._draw_entry(canvas)
-
-    def _draw_camera_background(self, canvas):
-        if self.layout_mode != "camera" or self.camera_frame is None:
-            return
-        left, top, right, bottom = self.active_map_bounds
-        if right <= left or bottom <= top:
-            return
-        frame = cv2.resize(self.camera_frame, (right - left, bottom - top), interpolation=cv2.INTER_AREA)
-        canvas[top:bottom, left:right] = cv2.addWeighted(frame, 0.46, canvas[top:bottom, left:right], 0.54, 0)
 
     def _draw_grid(self, canvas):
         left, top, right, bottom = self.active_map_bounds
@@ -810,23 +890,6 @@ class DriverDisplayRenderer:
     def _source_slot_center(slot):
         points = np.array(slot_points(slot), dtype=np.float32)
         return tuple(np.mean(points, axis=0))
-
-    def _draw_vehicle_boxes(self, canvas):
-        if self.camera_transform is None:
-            return
-        left, top, scale = self.camera_transform
-        for x1, y1, x2, y2, label, confidence in self.vehicle_boxes:
-            box_start = (int(round(left + x1 * scale)), int(round(top + y1 * scale)))
-            box_end = (int(round(left + x2 * scale)), int(round(top + y2 * scale)))
-            cv2.rectangle(canvas, box_start, box_end, CHECKING, 2, cv2.LINE_AA)
-            _put_text(
-                canvas,
-                f"{str(label).upper()} {confidence:.2f}",
-                (box_start[0], max(self.active_map_bounds[1] + 18, box_start[1] - 7)),
-                0.38,
-                CHECKING,
-                1,
-            )
 
     def _guidance_path(self, target_id):
         """Build a direct aisle-then-bay route for the recommended slot.
@@ -926,9 +989,9 @@ class DriverDisplayRenderer:
         }[entry_side]
         arrow_start = (entry_x - direction[0] * 28, entry_y - direction[1] * 28)
         arrow_end = (entry_x + direction[0] * 18, entry_y + direction[1] * 18)
-        cv2.arrowedLine(canvas, arrow_start, arrow_end, GUIDE, 4, cv2.LINE_AA, tipLength=0.28)
-        cv2.circle(canvas, (entry_x, entry_y), 14, (20, 25, 22), -1, cv2.LINE_AA)
-        cv2.circle(canvas, (entry_x, entry_y), 10, GUIDE, -1, cv2.LINE_AA)
+        cv2.arrowedLine(canvas, arrow_start, arrow_end, GUIDE, 2, cv2.LINE_AA, tipLength=0.28)
+        cv2.circle(canvas, (entry_x, entry_y), 10, (20, 25, 22), -1, cv2.LINE_AA)
+        cv2.circle(canvas, (entry_x, entry_y), 7, GUIDE, -1, cv2.LINE_AA)
         label_position = {
             "top": (entry_x - 23, entry_y + 27),
             "left": (entry_x + 14, entry_y + 5),

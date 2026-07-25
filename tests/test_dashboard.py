@@ -11,6 +11,7 @@ from dashboard import (
     ACTION_EDITOR_CAMERA,
     ACTION_EDITOR_ENTRY,
     ACTION_EDITOR_SAVE,
+    ACTION_DRIVER_ALIGNMENT,
     ACTION_MODEL,
     ACTION_THRESHOLD,
     ACTION_THRESHOLD_DOWN,
@@ -46,6 +47,7 @@ class DashboardControlTests(unittest.TestCase):
         )
 
         self.assertNotIn("switch_driver_layout", renderer.buttons)
+        self.assertIn(ACTION_DRIVER_ALIGNMENT, renderer.buttons)
 
     def test_ai_mode_hides_traditional_threshold_controls(self):
         renderer = DashboardRenderer()
