@@ -9,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dashboard import (
     ACTION_EDITOR_BACK,
     ACTION_EDITOR_CAMERA,
-    ACTION_EDITOR_CUSTOM,
     ACTION_EDITOR_ENTRY,
     ACTION_EDITOR_SAVE,
     ACTION_MODEL,
@@ -82,15 +81,15 @@ class DashboardControlTests(unittest.TestCase):
             set(renderer.buttons),
             {
                 ACTION_EDITOR_CAMERA,
-                ACTION_EDITOR_CUSTOM,
                 ACTION_EDITOR_ENTRY,
                 ACTION_EDITOR_SAVE,
                 ACTION_EDITOR_BACK,
             },
         )
         self.assertNotIn("editor_road", renderer.buttons)
+        self.assertNotIn("editor_custom", renderer.buttons)
 
-    def test_custom_guidance_editor_controls_fit_custom_canvas(self):
+    def test_guidance_editor_controls_fit_custom_canvas(self):
         renderer = DashboardRenderer(width=1280, height=720)
         custom_canvas = np.zeros((600, 900, 3), dtype=np.uint8)
 

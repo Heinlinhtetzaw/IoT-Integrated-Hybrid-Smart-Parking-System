@@ -13,8 +13,8 @@ A Python and OpenCV desktop application for monitoring parking-slot occupancy fr
 - Stable slot state after several consistent detection frames
 - Parking events, occupied duration, usage count, and heat map
 - Parking-slot IDs saved as `P1`, `P2`, `P3`, and so on
-- Slot selection with save, undo, and reset controls
-- Guidance editor for physical entry points and custom driver-map layout
+- Slot selection with manual ROIs and generated one-side/two-sides parking-row layouts
+- Guidance editor for physical entry points on the camera-scaled driver display
 - Optional, camera-specific fisheye lens correction
 
 ## Requirements
@@ -66,9 +66,9 @@ python main.py --autostart --driver-snap-to-grid --driver-grid-size 40
 python main.py --autostart --driver-layout camera
 ```
 
-Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Guidance** in the admin dashboard (or press `V`) to add named physical entry points and save them with `S`. The dashboard no longer includes Road Mode or road-polyline authoring. The display recommends the available slot from the active entry, and `I` cycles through configured entries. The default `--driver-layout custom` renders consistent 5:2 horizontal rectangles on a fixed 100-by-100 block grid at the configured block size; the driver display shows a readable view-only duplicate of the Custom Grid editor viewport instead of shrinking the full map to fit the window. Use the **Custom Grid** tab in the Guidance editor to reposition spaces: mouse wheel zooms, left-drag on a space moves it, left-drag on empty grid pans, right-click on a space toggles horizontal/vertical orientation, and arrow keys pan by one grid block. Those display positions are saved in `driver_layout.json`. Use `G` in the dashboard or start with `--driver-snap-to-grid` to place dragged rectangles onto the nearest free grid cell. Use `--driver-layout camera` for sites where the driver display should retain the same live-video overlay: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. You can switch layouts while the app is running with `O`; the driver-display header shows the active layout. In camera layout, slots are deliberately not draggable. Press `R` in the dashboard to reset the custom driver layout. These controls do not change the camera detection rectangles in `parking_slots.json`.
+Supported entrance positions are `bottom`, `top`, `left`, and `right`. Use **Guidance** in the admin dashboard (or press `V`) to add named physical entry points and save them with `S`. **Select Slots** creates and edits parking slots only; it never creates, moves, or clears entry points. The display recommends the nearest available slot from the active entry, and `I` cycles through configured entries. The default `--driver-layout camera` keeps the driver display at the same scale as the fitted video feed: the source frame is fitted without distortion and each original parking-slot polygon keeps its camera-relative size and position. The driver display is view-only; slots are edited in **Select Slots** rather than moved on the driver map.
 
-Custom Layout is the default driver-display map. Use the **Custom Grid** tab in Guidance Editor to arrange its bays; the Driver Guidance window is view-only.
+The Driver Guidance window is view-only.
 
 Start without the driver window when only the admin dashboard is needed:
 
@@ -115,7 +115,7 @@ Relative video paths are checked from the current directory, project root, and `
 
 - **Start Camera**: opens or restarts the configured source
 - **Select Slots**: pauses monitoring, opens the slot selection tool, then automatically resumes the active source when it closes
-- **Guidance**: opens entry-point and custom driver-layout editing
+- **Guidance**: opens entry-point editing on the camera image
 - **Switch Engine**: changes between Traditional and AI-Powered detection
 - **- / +**: changes the traditional threshold by 25
 - **Threshold value**: opens exact numeric input
@@ -127,7 +127,6 @@ Relative video paths are checked from the current directory, project root, and `
 - `E`: choose a manual entry point by clicking the driver map
 - `I`: cycle through configured entries
 - `L`: toggle optional lens correction
-- `O`: switch the driver display between Custom Layout and Camera Overlay
 - `+` / `-`: adjust threshold
 - `Q` or `Esc`: close the application
 
@@ -139,11 +138,19 @@ python -m unittest discover -s tests -v
 
 ## Select Parking Slots
 
-The selector opens the first frame from the configured source and loads existing slots. Click the four corners of each parking space in order (clockwise or counter-clockwise) to create its four-point ROI. Existing two-corner rectangle entries remain supported.
+The selector opens the first frame from the configured source and loads existing slots. Click the four corners of each parking space in order (clockwise or counter-clockwise) to create its four-point ROI. Existing two-corner rectangle entries remain supported. Define entry points independently in **Guidance**.
 
+- `M`: manual four-corner slot mode
+- `L`: parking-row generator mode; click a baseline start and end, then enter the number of slots per selected side
+- `X`: edit mode; click a slot, drag a corner to change skewness, or use `+` / `-` to stretch or narrow it and `[` / `]` to reduce or increase depth
+- `1`: one-side parking along the clicked baseline
+- `2`: two-sides parking along the clicked baseline
+- **Horizontal line distance** slider: changes generated slot depth for mostly horizontal baselines
+- **Vertical line distance** slider: changes generated slot depth for mostly vertical baselines
 - `S`: save slots and their IDs to `parking_slots.json`
-- `U` or `Backspace`: undo the pending point or most recently added slot
-- `R`: clear all slots; press `S` to save the empty list
+- `U` or `Backspace`: undo the pending point or most recent saved edit/generation/delete action
+- `Delete`: delete the selected slot in edit mode
+- `R`: clear all slots; entry points remain unchanged
 - `Q` or `Esc`: return to the dashboard
 
 The selector can also run directly:

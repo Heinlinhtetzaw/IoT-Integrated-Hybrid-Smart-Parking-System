@@ -14,9 +14,9 @@ The application starts in `main.py`, which parses command-line options and owns 
 1. `camera.py` opens a webcam index or resolves a local video path.
 2. When enabled and calibrated for the active source, `lens_correction.py` undistorts the frame before `detection.py` evaluates configured four-point ROIs using either pixel-density detection or full-frame YOLO vehicle detection.
 3. `analytics.py` smooths transient results, records enter/leave events, and calculates occupancy, durations, and usage.
-4. `dashboard.py` renders the administrator view and Guidance editor for entry points and custom driver-map layout; `driver_display.py` recommends an available space from the active entry.
+4. `dashboard.py` renders the administrator view and Guidance editor for entry points; `driver_display.py` recommends an available space from the active entry on a camera-scaled map.
 
-`slots_selection_section.py` pauses monitoring and lets an operator create four-point parking-slot ROIs. The resulting IDs, ROI points, and compatibility bounding boxes are persisted in `parking_slots.json`. The YOLO model defaults to `best.pt` from the repository root when present, otherwise `yolov8n.pt`; `--model` can override the weights file. AI detection runs once per frame before assigning detected vehicles to slot polygons.
+`slots_selection_section.py` pauses monitoring and lets an operator create four-point parking-slot ROIs manually or from a generated one-side/two-sides parking-row layout. Entry points are authored independently in the dashboard Guidance editor and stored in `parking_routes.json`. The driver display recommends the nearest available slot from the active entry point without rendering or relying on a road network. The resulting slot IDs, ROI points, and compatibility bounding boxes are persisted in `parking_slots.json`. The YOLO model defaults to `best.pt` from the repository root when present, otherwise `yolov8n.pt`; `--model` can override the weights file. AI detection runs once per frame before assigning detected vehicles to slot polygons.
 
 ## Runtime Configuration
 
@@ -24,7 +24,7 @@ The default source is USB camera index `1`; pass `--source 0` or a video path to
 
 Slot ROI coordinates are tied to the source resolution, camera angle, and whether lens correction is enabled. Re-run the selector after changing any of these. Video files loop automatically during monitoring. Lens correction is disabled by default and uses profiles in `lens_calibration.json`, keyed by source (for example `camera:1`).
 
-In Custom Layout, select a driver-map bay to set it as a horizontal or vertical rectangle and resize it with `Ctrl` + `+` / `-`. These saved display-only settings do not modify occupancy detection regions. The dashboard Guidance editor no longer provides Road Mode; it focuses on physical entry points and custom driver-map layout.
+The driver display defaults to the camera overlay layout, so slots and entry points use the same scale as the fitted video feed. Slot shape corrections are made in `slots_selection_section.py` with Edit mode rather than by moving display-only bays. The dashboard Guidance editor owns physical entry points.
 
 ## Development Notes
 

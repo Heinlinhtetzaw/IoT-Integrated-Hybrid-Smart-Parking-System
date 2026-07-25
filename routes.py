@@ -71,6 +71,22 @@ def normalize_entries(raw_entries):
     return entries
 
 
+def normalize_road_areas(raw_areas):
+    areas = []
+    if not isinstance(raw_areas, list):
+        return areas
+    for area in raw_areas:
+        if not isinstance(area, (list, tuple)) or len(area) != 4:
+            continue
+        try:
+            points = [[int(point[0]), int(point[1])] for point in area]
+        except (IndexError, TypeError, ValueError):
+            continue
+        if len(set(map(tuple, points))) >= 3:
+            areas.append(points)
+    return areas
+
+
 def load_routes(path):
     path = Path(path)
     if not path.exists():
@@ -93,13 +109,27 @@ def load_entries(path):
     return normalize_entries(document.get("entries")) if isinstance(document, dict) else []
 
 
-def save_routes(path, routes, entries=None):
+def load_road_areas(path):
+    path = Path(path)
+    if not path.exists():
+        return []
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return normalize_road_areas(document.get("road_areas")) if isinstance(document, dict) else []
+
+
+def save_routes(path, routes, entries=None, road_areas=None):
     path = Path(path)
     normalized_routes = normalize_routes(routes)
     normalized_entries = normalize_entries(entries or [])
+    normalized_road_areas = normalize_road_areas(road_areas or [])
     document = {"routes": normalized_routes}
     if normalized_entries:
         document["entries"] = normalized_entries
+    if normalized_road_areas:
+        document["road_areas"] = normalized_road_areas
     path.write_text(
         json.dumps(document, indent=2) + "\n",
         encoding="utf-8",

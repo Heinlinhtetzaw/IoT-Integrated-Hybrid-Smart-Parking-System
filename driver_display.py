@@ -7,10 +7,8 @@ import numpy as np
 
 try:
     from .detection import slot_id, slot_points
-    from .routes import shortest_road_path, slot_access_point
 except ImportError:
     from detection import slot_id, slot_points
-    from routes import shortest_road_path, slot_access_point
 
 
 WINDOW_NAME = "Driver Parking Guidance Display"
@@ -74,7 +72,7 @@ class DriverDisplayRenderer:
         entry_side="bottom",
         snap_to_grid=False,
         grid_size=DEFAULT_GRID_SIZE,
-        layout_mode="custom",
+        layout_mode="camera",
         auto_focus_guidance=True,
     ):
         self.width = max(640, int(width))
@@ -82,7 +80,7 @@ class DriverDisplayRenderer:
         self.entry_side = entry_side if entry_side in ENTRY_SIDES else "bottom"
         self.snap_to_grid = snap_to_grid
         self.grid_size = min(MAX_GRID_SIZE, max(MIN_GRID_SIZE, int(grid_size)))
-        self.layout_mode = layout_mode if layout_mode in LAYOUT_MODES else "custom"
+        self.layout_mode = layout_mode if layout_mode in LAYOUT_MODES else "camera"
         self.auto_focus_guidance = auto_focus_guidance
         self.slot_rects = {}
         self.slot_polygons = {}
@@ -91,8 +89,10 @@ class DriverDisplayRenderer:
         self.recommended_slot_id = None
         self.routes = []
         self.entries = []
+        self.road_areas = []
         self.active_entry_index = 0
         self.map_routes = []
+        self.map_road_areas = []
         self.guidance_path = []
         self.guidance_source_path = []
         self.guidance_warning = ""
@@ -105,6 +105,7 @@ class DriverDisplayRenderer:
         self.selected_slot_id = None
         self.entry_point_override = None
         self.camera_frame = None
+        self.vehicle_boxes = []
         self.active_map_bounds = self.map_bounds
         self.custom_view_offset = (0, 0)
         self.custom_world_size = (
@@ -114,13 +115,10 @@ class DriverDisplayRenderer:
         self.source_bounds = (0.0, 0.0, 1.0, 1.0)
         self.camera_transform = None
 
-    def set_routes(self, routes, entries=None):
-        """Set camera-space road polylines authored by the administrator."""
-        self.routes = [
-            [tuple(point) for point in route]
-            for route in routes
-            if isinstance(route, (list, tuple)) and len(route) >= 2
-        ]
+    def set_entries(self, entries):
+        """Set independently authored camera-space vehicle entry points."""
+        self.routes = []
+        self.road_areas = []
         self.entries = [
             {"id": str(entry["id"]), "point": tuple(entry["point"])}
             for entry in (entries or [])
@@ -128,14 +126,19 @@ class DriverDisplayRenderer:
         ]
         self.active_entry_index = min(self.active_entry_index, max(0, len(self.entries) - 1))
 
+    def set_routes(self, routes, entries=None, road_areas=None):
+        """Compatibility wrapper for legacy callers; road data is not displayed or used."""
+        self.set_entries(entries or [])
+
     def cycle_entry(self):
         if not self.entries:
             return None
         self.active_entry_index = (self.active_entry_index + 1) % len(self.entries)
         return self.entries[self.active_entry_index]["id"]
 
-    def render(self, slots, results, camera_running, camera_frame=None):
+    def render(self, slots, results, camera_running, camera_frame=None, vehicle_boxes=()):
         self.camera_frame = camera_frame if self.layout_mode == "camera" else None
+        self.vehicle_boxes = list(vehicle_boxes or ())
         canvas = np.full((self.height, self.width, 3), BACKGROUND, dtype=np.uint8)
         cv2.rectangle(canvas, (18, 18), (self.width - 19, self.height - 19), PANEL, -1)
         self._build_layout(slots)
@@ -184,6 +187,7 @@ class DriverDisplayRenderer:
         self.slot_centers = {}
         self.distance_centers = {}
         self.map_routes = []
+        self.map_road_areas = []
         self.guidance_path = []
         self.grid_origin = None
         self.grid_step = self.grid_size
@@ -268,6 +272,7 @@ class DriverDisplayRenderer:
             )
 
         self.map_routes = [[self._source_to_map(point) for point in route] for route in self.routes]
+        self.map_road_areas = [[self._source_to_map(point) for point in area] for area in self.road_areas]
 
     def _clamp_custom_view_offset(self):
         viewport_left, viewport_top, viewport_right, viewport_bottom = self.map_bounds
@@ -390,6 +395,7 @@ class DriverDisplayRenderer:
             self.distance_centers[current_id] = center
 
         self.map_routes = [[transform(point) for point in route] for route in self.routes]
+        self.map_road_areas = [[transform(point) for point in area] for area in self.road_areas]
 
     def _source_to_map(self, point):
         if self.camera_transform is not None:
@@ -634,29 +640,17 @@ class DriverDisplayRenderer:
 
         active_entry = self._active_entry()
         if active_entry is not None:
-            candidates = []
-            for index, slot in enumerate(slots):
-                current_id = slot_id(slot, index)
-                if current_id not in available_ids:
-                    continue
-                target = slot_access_point(slot, self.routes)
-                path, distance = shortest_road_path(self.routes, active_entry["point"], target)
-                if path:
-                    candidates.append((distance, current_id, path))
-            if candidates:
-                _, current_id, self.guidance_source_path = min(candidates, key=lambda candidate: (candidate[0], candidate[1]))
-                return current_id
-            self.guidance_warning = "ROAD NETWORK DISCONNECTED - USING DIRECT DISTANCE"
+            available_slots = {
+                slot_id(slot, index): slot
+                for index, slot in enumerate(slots)
+                if slot_id(slot, index) in available_ids
+            }
             return min(
                 available_ids,
                 key=lambda current_id: (
                     math.dist(
                         active_entry["point"],
-                        next(
-                            slot_access_point(slot, self.routes)
-                            for index, slot in enumerate(slots)
-                            if slot_id(slot, index) == current_id
-                        ),
+                        self._source_slot_center(available_slots[current_id]),
                     ),
                     current_id,
                 ),
@@ -690,7 +684,7 @@ class DriverDisplayRenderer:
         if self.layout_mode == "custom":
             self._draw_grid(canvas)
             self._draw_aisle(canvas)
-        self._draw_road_network(canvas)
+        self._draw_vehicle_boxes(canvas)
 
         if not slots:
             _centered_text(
@@ -804,6 +798,36 @@ class DriverDisplayRenderer:
             if len(route) >= 2:
                 cv2.polylines(canvas, [np.array(route, dtype=np.int32)], False, (53, 69, 59), 3, cv2.LINE_AA)
 
+    def _draw_road_areas(self, canvas):
+        for area in self.map_road_areas:
+            if len(area) != 4:
+                continue
+            polygon = np.array(area, dtype=np.int32)
+            cv2.fillPoly(canvas, [polygon], (238, 238, 238))
+            cv2.polylines(canvas, [polygon], True, (45, 55, 240), 3, cv2.LINE_AA)
+
+    @staticmethod
+    def _source_slot_center(slot):
+        points = np.array(slot_points(slot), dtype=np.float32)
+        return tuple(np.mean(points, axis=0))
+
+    def _draw_vehicle_boxes(self, canvas):
+        if self.camera_transform is None:
+            return
+        left, top, scale = self.camera_transform
+        for x1, y1, x2, y2, label, confidence in self.vehicle_boxes:
+            box_start = (int(round(left + x1 * scale)), int(round(top + y1 * scale)))
+            box_end = (int(round(left + x2 * scale)), int(round(top + y2 * scale)))
+            cv2.rectangle(canvas, box_start, box_end, CHECKING, 2, cv2.LINE_AA)
+            _put_text(
+                canvas,
+                f"{str(label).upper()} {confidence:.2f}",
+                (box_start[0], max(self.active_map_bounds[1] + 18, box_start[1] - 7)),
+                0.38,
+                CHECKING,
+                1,
+            )
+
     def _guidance_path(self, target_id):
         """Build a direct aisle-then-bay route for the recommended slot.
 
@@ -813,10 +837,6 @@ class DriverDisplayRenderer:
         """
         if target_id is None or target_id not in self.slot_centers:
             return []
-        if self.guidance_source_path:
-            path = [self._source_to_map(point) for point in self.guidance_source_path]
-            path[-1] = self.slot_centers[target_id]
-            return path
         entry = self._entry_point()
         target = self.slot_centers[target_id]
         if self._entry_side() in ("bottom", "top"):

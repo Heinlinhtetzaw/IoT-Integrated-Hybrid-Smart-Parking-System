@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from driver_display import CUSTOM_GRID_COLUMNS, CUSTOM_GRID_ROWS, GRID, DriverDisplayRenderer
+from driver_display import CHECKING, CUSTOM_GRID_COLUMNS, CUSTOM_GRID_ROWS, GRID, DriverDisplayRenderer
 
 
 class DriverDisplayGridTests(unittest.TestCase):
@@ -14,7 +14,7 @@ class DriverDisplayGridTests(unittest.TestCase):
             {"id": "P2", "x": 20, "y": 20, "w": 45, "h": 65},
             {"id": "P3", "x": 200, "y": 100, "w": 90, "h": 120},
         ]
-        renderer = DriverDisplayRenderer(snap_to_grid=True, grid_size=72)
+        renderer = DriverDisplayRenderer(snap_to_grid=True, grid_size=72, layout_mode="custom")
 
         renderer._build_layout(slots)
 
@@ -31,7 +31,7 @@ class DriverDisplayGridTests(unittest.TestCase):
 
     def test_custom_layout_uses_fixed_large_grid_world(self):
         slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
-        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40, auto_focus_guidance=False)
+        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40, layout_mode="custom", auto_focus_guidance=False)
 
         renderer._build_layout(slots)
 
@@ -44,7 +44,7 @@ class DriverDisplayGridTests(unittest.TestCase):
 
     def test_custom_layout_pans_by_grid_block(self):
         slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
-        renderer = DriverDisplayRenderer(grid_size=40, auto_focus_guidance=False)
+        renderer = DriverDisplayRenderer(grid_size=40, layout_mode="custom", auto_focus_guidance=False)
         renderer._build_layout(slots)
         original_bounds = renderer.active_map_bounds
 
@@ -56,7 +56,7 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertEqual(renderer.active_map_bounds[1], original_bounds[1] - 40)
 
     def test_custom_layout_zoom_keeps_cursor_world_point_stable(self):
-        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40, auto_focus_guidance=False)
+        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40, layout_mode="custom", auto_focus_guidance=False)
         x, y = 300, 260
         world_before = (
             renderer.custom_view_offset[0] + x - renderer.map_bounds[0],
@@ -75,7 +75,7 @@ class DriverDisplayGridTests(unittest.TestCase):
 
     def test_toggle_slot_shape_switches_orientation(self):
         slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
-        renderer = DriverDisplayRenderer(auto_focus_guidance=False)
+        renderer = DriverDisplayRenderer(layout_mode="custom", auto_focus_guidance=False)
         renderer._build_layout(slots)
 
         self.assertTrue(renderer.toggle_slot_shape("P1"))
@@ -91,7 +91,7 @@ class DriverDisplayGridTests(unittest.TestCase):
             {"slot_id": "P1", "occupied": True},
             {"slot_id": "P2", "occupied": False},
         ]
-        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40)
+        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40, layout_mode="custom")
 
         canvas = renderer.render(slots, results, camera_running=True)
 
@@ -101,7 +101,7 @@ class DriverDisplayGridTests(unittest.TestCase):
 
     def test_reposition_keeps_the_detection_slot_unchanged(self):
         slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
-        renderer = DriverDisplayRenderer()
+        renderer = DriverDisplayRenderer(layout_mode="custom")
         renderer._build_layout(slots)
 
         renderer.reposition_slot("P1", 400, 250)
@@ -111,32 +111,32 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertEqual(slots[0], {"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110})
 
     def test_repositioned_positions_can_be_saved_and_loaded(self):
-        renderer = DriverDisplayRenderer()
+        renderer = DriverDisplayRenderer(layout_mode="custom")
         renderer.position_overrides = {"P1": (0.4, 0.6)}
 
         with TemporaryDirectory() as temporary_directory:
             layout_path = Path(temporary_directory) / "driver_layout.json"
             renderer.save_positions(layout_path)
-            restored_renderer = DriverDisplayRenderer()
+            restored_renderer = DriverDisplayRenderer(layout_mode="custom")
             restored_renderer.load_positions(layout_path)
 
         self.assertEqual(restored_renderer.position_overrides, {"P1": (0.4, 0.6)})
 
     def test_manual_entry_point_is_saved_and_restored(self):
-        renderer = DriverDisplayRenderer()
+        renderer = DriverDisplayRenderer(layout_mode="custom")
         renderer._build_layout([{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}])
         self.assertTrue(renderer.set_entry_point(120, 160))
 
         with TemporaryDirectory() as temporary_directory:
             layout_path = Path(temporary_directory) / "driver_layout.json"
             renderer.save_positions(layout_path)
-            restored_renderer = DriverDisplayRenderer()
+            restored_renderer = DriverDisplayRenderer(layout_mode="custom")
             restored_renderer.load_positions(layout_path)
 
         self.assertEqual(restored_renderer.entry_point_override, renderer.entry_point_override)
 
     def test_manual_entry_uses_nearest_edge_for_guidance_axis(self):
-        renderer = DriverDisplayRenderer()
+        renderer = DriverDisplayRenderer(layout_mode="custom")
         renderer.slot_centers = {"P1": (300, 180)}
         renderer.entry_point_override = (0.0, 0.25)
 
@@ -148,7 +148,7 @@ class DriverDisplayGridTests(unittest.TestCase):
 
     def test_custom_layout_shape_and_size_can_be_changed_and_persisted(self):
         slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
-        renderer = DriverDisplayRenderer()
+        renderer = DriverDisplayRenderer(layout_mode="custom")
         renderer._build_layout(slots)
         original_rect = renderer.slot_rects["P1"]
 
@@ -168,11 +168,16 @@ class DriverDisplayGridTests(unittest.TestCase):
         with TemporaryDirectory() as temporary_directory:
             layout_path = Path(temporary_directory) / "driver_layout.json"
             renderer.save_positions(layout_path)
-            restored_renderer = DriverDisplayRenderer()
+            restored_renderer = DriverDisplayRenderer(layout_mode="custom")
             restored_renderer.load_positions(layout_path)
 
         self.assertEqual(restored_renderer.slot_shape_overrides, renderer.slot_shape_overrides)
         self.assertEqual(restored_renderer.slot_size_overrides, renderer.slot_size_overrides)
+
+    def test_driver_display_defaults_to_camera_overlay(self):
+        renderer = DriverDisplayRenderer()
+
+        self.assertEqual(renderer.layout_mode, "camera")
 
     def test_repositioning_a_display_slot_does_not_change_the_recommendation(self):
         slots = [
@@ -183,7 +188,7 @@ class DriverDisplayGridTests(unittest.TestCase):
             {"slot_id": "P1", "occupied": False},
             {"slot_id": "P2", "occupied": False},
         ]
-        renderer = DriverDisplayRenderer(entry_side="bottom")
+        renderer = DriverDisplayRenderer(entry_side="bottom", layout_mode="custom")
         renderer._build_layout(slots)
         recommended_slot = renderer._choose_recommended_slot(slots, results, True)
 
@@ -208,7 +213,7 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertEqual(renderer.recommended_slot_id, "P2")
         self.assertFalse(hasattr(renderer, "route_points"))
 
-    def test_render_draws_one_turn_guidance_path_over_the_authored_road_network(self):
+    def test_render_draws_one_turn_guidance_path_from_the_entry_point(self):
         slots = [
             {"id": "P1", "x": 0, "y": 0, "w": 50, "h": 50},
             {"id": "P2", "x": 100, "y": 100, "w": 50, "h": 50},
@@ -218,8 +223,6 @@ class DriverDisplayGridTests(unittest.TestCase):
             {"slot_id": "P2", "occupied": False},
         ]
         renderer = DriverDisplayRenderer(entry_side="bottom")
-        renderer.set_routes([[[50, 150], [50, 100], [125, 100]]])
-
         renderer.render(slots, results, camera_running=True)
 
         self.assertEqual(renderer.guidance_path[0], renderer._entry_point())
@@ -233,24 +236,21 @@ class DriverDisplayGridTests(unittest.TestCase):
             ],
         )
 
-    def test_road_distance_recommendation_uses_the_active_entry(self):
+    def test_direct_distance_recommendation_uses_the_active_entry(self):
         slots = [
             {"id": "P1", "x": 0, "y": 0, "w": 20, "h": 20},
             {"id": "P2", "x": 100, "y": 0, "w": 20, "h": 20},
         ]
         results = [{"slot_id": "P1", "occupied": False}, {"slot_id": "P2", "occupied": False}]
         renderer = DriverDisplayRenderer()
-        renderer.set_routes(
-            [[[0, 100], [0, 0], [100, 0], [100, 100]]],
-            [{"id": "E1", "point": [0, 100]}],
-        )
+        renderer.set_entries([{"id": "E1", "point": [0, 100]}])
 
         renderer.render(slots, results, camera_running=True)
 
         self.assertEqual(renderer.recommended_slot_id, "P1")
-        self.assertGreaterEqual(len(renderer.guidance_source_path), 2)
+        self.assertEqual(renderer.guidance_source_path, [])
 
-    def test_disconnected_road_network_renders_warning(self):
+    def test_legacy_roads_do_not_affect_entry_guidance(self):
         slots = [{"id": "P1", "x": 100, "y": 100, "w": 20, "h": 20}]
         results = [{"slot_id": "P1", "occupied": False}]
         renderer = DriverDisplayRenderer()
@@ -262,7 +262,7 @@ class DriverDisplayGridTests(unittest.TestCase):
         renderer.render(slots, results, camera_running=True)
 
         self.assertEqual(renderer.recommended_slot_id, "P1")
-        self.assertIn("DISCONNECTED", renderer.guidance_warning)
+        self.assertEqual(renderer.guidance_warning, "")
 
     def test_guidance_path_uses_horizontal_aisle_for_side_entries(self):
         renderer = DriverDisplayRenderer(entry_side="left")
@@ -305,6 +305,24 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertEqual(renderer.active_map_bounds[2] - renderer.active_map_bounds[0], 796)
         self.assertEqual(tuple(polygon[1] - polygon[0]), (119, 10))
         self.assertFalse(renderer.reposition_slot("P1", 500, 300))
+
+    def test_camera_layout_draws_vehicle_boxes(self):
+        frame = np.zeros((400, 800, 3), dtype=np.uint8)
+        renderer = DriverDisplayRenderer(width=900, height=600, layout_mode="camera")
+
+        canvas = renderer.render([], [], True, frame, vehicle_boxes=[(20, 30, 100, 120, "car", 0.88)])
+
+        self.assertTrue(np.any(np.all(canvas == CHECKING, axis=2)))
+
+    def test_camera_layout_does_not_draw_legacy_road_area(self):
+        slots = [{"id": "P1", "x": 100, "y": 100, "w": 40, "h": 80}]
+        frame = np.zeros((400, 800, 3), dtype=np.uint8)
+        renderer = DriverDisplayRenderer(width=900, height=600, layout_mode="camera")
+        renderer.set_routes([], [], [[[100, 50], [180, 50], [180, 220], [100, 220]]])
+
+        renderer.render(slots, [{"slot_id": "P1", "occupied": False}], True, frame)
+
+        self.assertEqual(renderer.map_road_areas, [])
 
 if __name__ == "__main__":
     unittest.main()

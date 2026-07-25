@@ -202,13 +202,12 @@ class DashboardRenderer:
         canvas = custom_canvas.copy() if editor_mode == "custom" and custom_canvas is not None else np.full((self.height, self.width, 3), BG, dtype=np.uint8)
         canvas_height, canvas_width = canvas.shape[:2]
         self.buttons = {}
-        title = "CUSTOM LAYOUT EDITOR" if editor_mode == "custom" else "CAMERA OVERLAY EDITOR"
-        subtitle = "Arrange driver-display bays; the driver window uses this layout." if editor_mode == "custom" else "Define physical entry points on the camera image."
+        title = "CAMERA OVERLAY EDITOR"
+        subtitle = "Define physical entry points on the camera image."
         cv2.rectangle(canvas, (24, 22), (canvas_width - 24, 86), SURFACE, -1)
         _put_text(canvas, title, (42, 52), 0.75, TEXT, 2)
         _put_text(canvas, subtitle, (42, 76), 0.42, MUTED, 1)
-        self._button(canvas, ACTION_EDITOR_CAMERA, "CAMERA", (canvas_width - 286, 36, canvas_width - 180, 68), CYAN)
-        self._button(canvas, ACTION_EDITOR_CUSTOM, "CUSTOM GRID", (canvas_width - 168, 36, canvas_width - 42, 68), AMBER)
+        self._button(canvas, ACTION_EDITOR_CAMERA, "CAMERA", (canvas_width - 168, 36, canvas_width - 42, 68), CYAN)
         if editor_mode == "custom":
             self.editor_image_rect = None
             self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (canvas_width - 250, canvas_height - 88, canvas_width - 150, canvas_height - 52), GREEN)

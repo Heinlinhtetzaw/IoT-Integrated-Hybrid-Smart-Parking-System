@@ -48,7 +48,7 @@ try:
         DriverDisplayRenderer,
         WINDOW_NAME as DRIVER_WINDOW_NAME,
     )
-    from .routes import load_entries, load_routes, save_routes
+    from .routes import load_entries, save_routes
 except ImportError:
     from analytics import ParkingAnalytics
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
@@ -84,7 +84,7 @@ except ImportError:
         traditional_stats,
     )
     from driver_display import ENTRY_SIDES, LAYOUT_MODES, DriverDisplayRenderer, WINDOW_NAME as DRIVER_WINDOW_NAME
-    from routes import load_entries, load_routes, save_routes
+    from routes import load_entries, save_routes
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -110,7 +110,7 @@ class SmartParkingApp:
         driver_entry="bottom",
         driver_snap_to_grid=False,
         driver_grid_size=40,
-        driver_layout="custom",
+        driver_layout="camera",
         lens_correction=False,
         lens_calibration_path=DEFAULT_LENS_CALIBRATION_PATH,
         model_path=None,
@@ -136,7 +136,7 @@ class SmartParkingApp:
             auto_focus_guidance=False,
         )
         self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
-        self.driver_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
+        self.driver_display.set_entries(load_entries(ROUTES_PATH))
         self.results = self.analytics.snapshot(self.slots)
         self.traditional_results = []
         self.current_frame = None
@@ -169,7 +169,7 @@ class SmartParkingApp:
             auto_focus_guidance=False,
         )
         self.custom_editor_display.load_positions(DRIVER_LAYOUT_PATH)
-        self.custom_editor_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
+        self.custom_editor_display.set_entries(load_entries(ROUTES_PATH))
 
     def start_camera(self):
         if self.camera.open():
@@ -230,6 +230,9 @@ class SmartParkingApp:
             self.analytics.add_event(datetime.now(), f"Slot selector failed ({exc.returncode})")
         finally:
             self.slots = load_slots(JSON_PATH)
+            entries = load_entries(ROUTES_PATH)
+            self.driver_display.set_entries(entries)
+            self.custom_editor_display.set_entries(entries)
             self.analytics.reset_slots(self.slots)
             self.results = self.analytics.snapshot(self.slots)
             if selector_completed:
@@ -237,7 +240,7 @@ class SmartParkingApp:
 
     def open_guidance_editor(self):
         self.guidance_editor_active = True
-        self.editor_routes = load_routes(ROUTES_PATH)
+        self.editor_routes = []
         self.editor_entries = load_entries(ROUTES_PATH)
         self.editor_entry_mode = False
         self.editor_selected_entry_id = None
@@ -246,21 +249,16 @@ class SmartParkingApp:
         self.custom_editor_display.load_positions(DRIVER_LAYOUT_PATH)
 
     def save_guidance_editor(self):
-        save_routes(ROUTES_PATH, self.editor_routes, self.editor_entries)
-        self.driver_display.set_routes(self.editor_routes, self.editor_entries)
-        self.custom_editor_display.set_routes(self.editor_routes, self.editor_entries)
+        save_routes(ROUTES_PATH, [], self.editor_entries)
+        self.driver_display.set_entries(self.editor_entries)
+        self.custom_editor_display.set_entries(self.editor_entries)
         self.custom_editor_display.save_positions(DRIVER_LAYOUT_PATH)
         self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
-        if self.guidance_editor_mode == "custom":
-            self.driver_display.layout_mode = "custom"
         self.analytics.add_event(datetime.now(), "Saved guidance")
 
     def handle_guidance_editor_action(self, action):
         if action == ACTION_EDITOR_CAMERA:
             self.guidance_editor_mode = "camera"
-        elif action == ACTION_EDITOR_CUSTOM:
-            self.guidance_editor_mode = "custom"
-            self.driver_display.layout_mode = "custom"
         elif action == ACTION_EDITOR_ENTRY:
             self.editor_entry_mode = True
         elif action == ACTION_EDITOR_SAVE:
@@ -509,6 +507,7 @@ class SmartParkingApp:
             results=self.results,
             camera_running=self.camera.is_opened,
             camera_frame=self.current_frame,
+            vehicle_boxes=self.ai_engine.vehicle_boxes if self.active_mode == MODE_AI else (),
         )
 
     def _sync_driver_custom_view(self):
@@ -668,7 +667,7 @@ class SmartParkingApp:
             else:
                 print("No configured driver entries to cycle.")
         elif key == ord("o"):
-            self.toggle_driver_layout()
+            print("Driver display uses the camera-scaled overlay.")
         elif key in (ord("+"), ord("=")):
             self.set_threshold(self.threshold + THRESHOLD_STEP)
         elif key in (ord("-"), ord("_")):
@@ -708,8 +707,8 @@ def build_parser():
     parser.add_argument(
         "--driver-layout",
         choices=LAYOUT_MODES,
-        default="custom",
-        help="Driver layout: custom draggable bays or camera-matched slot overlay",
+        default="camera",
+        help="Driver layout: camera-matched slot overlay by default",
     )
     parser.add_argument(
         "--driver-entry",

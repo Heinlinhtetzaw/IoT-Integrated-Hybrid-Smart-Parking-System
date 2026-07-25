@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from routes import load_entries, load_routes, save_routes, shortest_road_path, slot_access_point, snap_to_route_endpoint
+from routes import load_entries, load_road_areas, load_routes, save_routes, shortest_road_path, slot_access_point, snap_to_route_endpoint
 
 
 class RouteStorageTests(unittest.TestCase):
@@ -27,6 +27,15 @@ class RouteStorageTests(unittest.TestCase):
             path = Path(directory) / "parking_routes.json"
             save_routes(path, routes, entries)
             self.assertEqual(load_entries(path), entries)
+
+    def test_road_areas_are_saved_with_routes(self):
+        routes = [[[10, 20], [30, 20]]]
+        road_areas = [[[0, 0], [10, 0], [10, 40], [0, 40]]]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "parking_routes.json"
+            save_routes(path, routes, road_areas=road_areas)
+
+            self.assertEqual(load_road_areas(path), road_areas)
 
     def test_shortest_road_path_uses_connected_polyline_distance(self):
         routes = [[[0, 0], [0, 100], [100, 100]], [[100, 100], [200, 100]]]
