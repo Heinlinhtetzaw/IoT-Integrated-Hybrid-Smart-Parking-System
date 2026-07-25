@@ -22,6 +22,7 @@ dist/
 *.mp4
 *.log
 /best.pt
+/bestvd.pt
 lens_calibration.json
 
 .DS_Store

@@ -124,6 +124,25 @@ def scale_slot(slot, along_scale=1.0, depth_scale=1.0):
     return updated if updated["w"] > 0 and updated["h"] > 0 else slot
 
 
+def translate_slot(slot, delta_x, delta_y):
+    """Move a slot polygon without changing its shape or dimensions."""
+    delta_x, delta_y = int(delta_x), int(delta_y)
+    points = [
+        [int(point[0]) + delta_x, int(point[1]) + delta_y]
+        for point in slot_points(slot)
+    ]
+    xs, ys = zip(*points)
+    updated = dict(slot)
+    updated.update({
+        "x": min(xs),
+        "y": min(ys),
+        "w": max(xs) - min(xs),
+        "h": max(ys) - min(ys),
+        "points": points,
+    })
+    return updated
+
+
 class SlotSelector:
     def __init__(self, source, lens_calibration, undistort=False):
         self.camera = CameraSource(source, loop_video=False)
@@ -140,6 +159,10 @@ class SlotSelector:
         self.selected_slot_index = None
         self.dragged_corner = None
         self.corner_drag_started = False
+        self.dragged_slot_index = None
+        self.slot_drag_origin = None
+        self.slot_drag_started = False
+        self.slot_drag_source = None
         self.history = []
 
     def open(self):
@@ -200,7 +223,7 @@ class SlotSelector:
         cv2.putText(self.image, mode_label, (39, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.58, mode_color, 2, cv2.LINE_AA)
         depths = f"H {self.horizontal_line_depth}px  V {self.vertical_line_depth}px"
         cv2.putText(self.image, f"{style_label}  |  {depths}", (150, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (235, 245, 238), 1, cv2.LINE_AA)
-        cv2.putText(self.image, "M manual  L slot row  X edit  1/2 style  U undo  D/Del delete  drag corners", (24, 64), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (185, 205, 190), 1, cv2.LINE_AA)
+        cv2.putText(self.image, "M manual  L slot row  X edit  1/2 style  U undo  D/Del delete  drag slot or corners", (24, 64), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (185, 205, 190), 1, cv2.LINE_AA)
 
     def on_mouse(self, event, x, y, flags, param):
         if self.mode == MODE_EDIT:
@@ -329,6 +352,10 @@ class SlotSelector:
             self.selected_slot_index = None
             self.dragged_corner = None
             self.corner_drag_started = False
+            self.dragged_slot_index = None
+            self.slot_drag_origin = None
+            self.slot_drag_started = False
+            self.slot_drag_source = None
         self.redraw()
         print(f"Selector mode: {mode}")
 
@@ -373,10 +400,17 @@ class SlotSelector:
             else:
                 self.selected_slot_index = self.slot_at(x, y)
                 self.dragged_corner = None
+                self.dragged_slot_index = self.selected_slot_index
+                self.slot_drag_origin = (x, y)
+                self.slot_drag_started = False
+                self.slot_drag_source = (
+                    dict(self.slots[self.selected_slot_index], points=[list(point) for point in slot_points(self.slots[self.selected_slot_index])])
+                    if self.selected_slot_index is not None else None
+                )
                 if self.selected_slot_index is None:
                     print("No slot selected. Click inside a slot or drag one of its corners.")
                 else:
-                    print(f"Selected slot: {self.slots[self.selected_slot_index]['id']}")
+                    print(f"Selected slot: {self.slots[self.selected_slot_index]['id']}. Drag inside it to move the whole slot.")
             self.redraw()
             return
         if event == cv2.EVENT_MOUSEMOVE and self.dragged_corner is not None and flags & cv2.EVENT_FLAG_LBUTTON:
@@ -385,9 +419,19 @@ class SlotSelector:
                 self.corner_drag_started = True
             self.move_selected_corner(x, y)
             return
+        if event == cv2.EVENT_MOUSEMOVE and self.dragged_slot_index is not None and flags & cv2.EVENT_FLAG_LBUTTON:
+            if not self.slot_drag_started:
+                self._remember()
+                self.slot_drag_started = True
+            self.move_selected_slot(x, y)
+            return
         if event == cv2.EVENT_LBUTTONUP:
             self.dragged_corner = None
             self.corner_drag_started = False
+            self.dragged_slot_index = None
+            self.slot_drag_origin = None
+            self.slot_drag_started = False
+            self.slot_drag_source = None
             return
 
     def move_selected_corner(self, x, y):
@@ -408,6 +452,17 @@ class SlotSelector:
             "points": points,
         })
         self.slots[self.selected_slot_index] = updated
+        self.redraw()
+
+    def move_selected_slot(self, x, y):
+        if self.dragged_slot_index is None or self.slot_drag_origin is None or self.slot_drag_source is None:
+            return
+        start_x, start_y = self.slot_drag_origin
+        self.slots[self.dragged_slot_index] = translate_slot(
+            self.slot_drag_source,
+            x - start_x,
+            y - start_y,
+        )
         self.redraw()
 
     def edit_selected_slot(self, along_scale=1.0, depth_scale=1.0):

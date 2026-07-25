@@ -114,6 +114,7 @@ class DashboardRenderer:
         self.event_count = 0
         self.visible_event_rows = 3
         self.visible_events = []
+        self.heat_map_slot_ids = []
         self._last_event_token = None
 
     def render(
@@ -131,7 +132,7 @@ class DashboardRenderer:
         lens_correction_label="LENS OFF",
         camera_error="",
         yolo_available=False,
-        ai_model_label="best.pt",
+        ai_model_label="besttc.pt",
         traditional_summary=(0, 0, 0),
         driver_alignment_threshold=10,
         vehicle_boxes=(),
@@ -420,7 +421,7 @@ class DashboardRenderer:
                 1,
             )
         else:
-            next_model = "USE YOLOV8N.PT" if str(ai_model_label).lower() == "best.pt" else "USE BEST.PT"
+            next_model = "USE YOLOV8N.PT" if str(ai_model_label).lower() == "besttc.pt" else "USE BESTTC.PT"
             self._button(
                 canvas,
                 ACTION_MODEL,
@@ -449,30 +450,34 @@ class DashboardRenderer:
 
     def _draw_heat_map(self, canvas, slots, results, analytics, left, right, top, bottom):
         _put_text(canvas, "USAGE HEAT MAP", (left + 12, top + 27), 0.47, TEXT, 1)
+        self.heat_map_slot_ids = []
         if not slots:
             _put_text(canvas, "No parking slots selected", (left + 12, top + 62), 0.44, MUTED, 1)
             return
 
         status_by_id = {result["slot_id"]: result["occupied"] for result in results}
-        max_rows = max(1, min(5, (bottom - top - 52) // 27))
+        max_rows = max(1, min(5, (bottom - top - 52) // 24))
         columns = max(1, math.ceil(len(slots) / max_rows))
-        cell_width = max(62, (right - left - 20) // columns)
+        content_width = max(1, right - left - 28)
+        cell_width = content_width / columns
+        compact = cell_width < 55
+        marker_radius = 5 if compact else 6
+        label_scale = 0.34 if compact else 0.4
 
         for index, slot in enumerate(slots):
             column = index // max_rows
             row = index % max_rows
-            if left + 12 + column * cell_width >= right - 35:
-                break
             current_id = slot_id(slot, index)
-            x = left + 18 + column * cell_width
-            y = top + 59 + row * 27
+            x = int(left + 16 + column * cell_width)
+            y = top + 59 + row * 24
             ratio = analytics.heat_ratio(current_id)
             color = RED if ratio >= 0.67 else AMBER if ratio >= 0.34 else GREEN
             if analytics.usage_counts.get(current_id, 0) == 0:
                 color = (85, 92, 96)
-            cv2.circle(canvas, (x, y - 4), 6, color, -1, cv2.LINE_AA)
+            cv2.circle(canvas, (x, y - 4), marker_radius, color, -1, cv2.LINE_AA)
             text_color = RED if status_by_id.get(current_id, False) else TEXT
-            _put_text(canvas, _truncate(current_id, 7), (x + 12, y), 0.4, text_color, 1)
+            _put_text(canvas, _truncate(current_id, 7), (x + marker_radius + 6, y), label_scale, text_color, 1)
+            self.heat_map_slot_ids.append(current_id)
 
         legend_y = bottom - 13
         _put_text(canvas, "LOW", (left + 13, legend_y), 0.32, GREEN, 1)

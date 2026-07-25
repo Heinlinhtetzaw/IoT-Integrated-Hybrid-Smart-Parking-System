@@ -38,6 +38,7 @@ try:
         MODE_TRADITIONAL,
         BASE_MODEL_PATH,
         CUSTOM_MODEL_PATH,
+        VIDEO_MODEL_PATH,
         TraditionalDetectionEngine,
         YOLODetectionEngine,
         load_slots,
@@ -80,6 +81,7 @@ except ImportError:
         MODE_TRADITIONAL,
         BASE_MODEL_PATH,
         CUSTOM_MODEL_PATH,
+        VIDEO_MODEL_PATH,
         TraditionalDetectionEngine,
         YOLODetectionEngine,
         load_slots,
@@ -216,6 +218,15 @@ class SmartParkingApp:
             root.destroy()
         if filename:
             self.set_source(filename)
+            self.use_ai_model(VIDEO_MODEL_PATH)
+
+    def use_ai_model(self, model_path):
+        loaded = self.ai_engine.switch_model(model_path)
+        message = f"AI model: {Path(model_path).name}"
+        if not loaded:
+            message = f"{message} ({self.ai_engine.error})"
+        self.analytics.add_event(datetime.now(), message)
+        print(message)
 
     def select_slots(self):
         self.camera.release()
@@ -276,12 +287,7 @@ class SmartParkingApp:
     def switch_ai_model(self):
         current_model = self.ai_engine.model_path.resolve()
         next_model = BASE_MODEL_PATH if current_model == CUSTOM_MODEL_PATH.resolve() else CUSTOM_MODEL_PATH
-        loaded = self.ai_engine.switch_model(next_model)
-        message = f"AI model: {next_model.name}"
-        if not loaded:
-            message = f"{message} ({self.ai_engine.error})"
-        self.analytics.add_event(datetime.now(), message)
-        print(message)
+        self.use_ai_model(next_model)
 
     def toggle_driver_layout(self):
         current_index = LAYOUT_MODES.index(self.driver_display.layout_mode)
@@ -763,7 +769,7 @@ def build_parser():
     parser.add_argument(
         "--model",
         default=None,
-        help="YOLO model path for AI mode; defaults to best.pt when present, otherwise yolov8n.pt",
+        help="YOLO model path for AI mode; defaults to besttc.pt when present, otherwise yolov8n.pt",
     )
     return parser
 

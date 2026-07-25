@@ -6,6 +6,7 @@ from slots_selection_section import (
     generate_line_slots,
     is_delete_key,
     scale_slot,
+    translate_slot,
 )
 
 
@@ -60,6 +61,21 @@ class SlotLineGenerationTests(unittest.TestCase):
         self.assertTrue(is_delete_key(3014656, 0))
         self.assertTrue(is_delete_key(65535, 255))
         self.assertTrue(is_delete_key(ord("d"), ord("d")))
+
+    def test_translate_slot_moves_every_corner_and_updates_bounds(self):
+        slot = {
+            "id": "P1",
+            "x": 10,
+            "y": 20,
+            "w": 50,
+            "h": 40,
+            "points": [[10, 20], [60, 20], [60, 60], [10, 60]],
+        }
+
+        moved = translate_slot(slot, 7, -5)
+
+        self.assertEqual(moved["points"], [[17, 15], [67, 15], [67, 55], [17, 55]])
+        self.assertEqual((moved["x"], moved["y"], moved["w"], moved["h"]), (17, 15, 50, 40))
 
 if __name__ == "__main__":
     unittest.main()

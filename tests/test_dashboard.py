@@ -32,6 +32,25 @@ class _AnalyticsStub:
 
 
 class DashboardControlTests(unittest.TestCase):
+    def test_heat_map_includes_all_40_configured_slots(self):
+        renderer = DashboardRenderer(width=1100, height=700)
+        slots = [{"id": f"P{index}", "x": 0, "y": 0, "w": 10, "h": 10} for index in range(1, 41)]
+        results = [{"slot_id": slot["id"], "occupied": False} for slot in slots]
+
+        renderer.render(
+            frame=None,
+            results=results,
+            slots=slots,
+            analytics=_AnalyticsStub(),
+            active_mode="Traditional",
+            threshold=650,
+            fps=0,
+            source_label="Camera 1",
+            camera_running=False,
+        )
+
+        self.assertEqual(renderer.heat_map_slot_ids, [slot["id"] for slot in slots])
+
     def test_driver_layout_switch_is_not_in_admin_controls(self):
         renderer = DashboardRenderer()
         renderer.render(
@@ -62,7 +81,7 @@ class DashboardControlTests(unittest.TestCase):
             source_label="Camera 1",
             camera_running=False,
             yolo_available=True,
-            ai_model_label="best.pt",
+            ai_model_label="besttc.pt",
         )
 
         self.assertIn(ACTION_MODEL, renderer.buttons)

@@ -38,6 +38,7 @@ CUSTOM_GRID_COLUMNS = 100
 CUSTOM_GRID_ROWS = 100
 DEFAULT_DISPLAY_ALIGNMENT_THRESHOLD = 10.0
 MAX_DISPLAY_ALIGNMENT_THRESHOLD = 80
+CAMERA_MAP_PADDING = 10
 
 
 def _put_text(image, text, position, scale, color, thickness=1):
@@ -100,7 +101,8 @@ class DriverDisplayRenderer:
         self.guidance_path = []
         self.guidance_source_path = []
         self.guidance_warning = ""
-        self.map_bounds = (52, 108, self.width - 52, self.height - 82)
+        # Keep the header clear while giving the parking layout a little more room.
+        self.map_bounds = (42, 108, self.width - 42, self.height - 68)
         self.grid_origin = None
         self.grid_step = self.grid_size
         self.position_overrides = {}
@@ -117,6 +119,7 @@ class DriverDisplayRenderer:
         )
         self.source_bounds = (0.0, 0.0, 1.0, 1.0)
         self.camera_transform = None
+        self.camera_source_origin = (0.0, 0.0)
 
     @staticmethod
     def _clamp_alignment_threshold(value):
@@ -239,6 +242,7 @@ class DriverDisplayRenderer:
         source_height = max(1.0, source_bottom - source_top)
         self.source_bounds = (source_left, source_top, source_width, source_height)
         self.camera_transform = None
+        self.camera_source_origin = (0.0, 0.0)
         map_width = world_width
         map_height = world_height
 
@@ -444,37 +448,55 @@ class DriverDisplayRenderer:
     def _build_camera_miniature_layout(self, slots):
         """Render an aligned rectangle-only miniature of the source parking layout."""
         map_left, map_top, map_right, map_bottom = self.map_bounds
+        display_bounds = self._driver_display_bounds(slots)
         if self.camera_frame is not None and getattr(self.camera_frame, "ndim", 0) >= 2:
             source_height, source_width = self.camera_frame.shape[:2]
         else:
-            source_width = max(float(slot["x"] + slot["w"]) for slot in slots)
-            source_height = max(float(slot["y"] + slot["h"]) for slot in slots)
+            source_width = max(bounds[2] for bounds in display_bounds.values())
+            source_height = max(bounds[3] for bounds in display_bounds.values())
+
+        # Authored slot regions can reach slightly outside a camera frame (for
+        # example P40 in a 768px-wide source).  Fit the union instead of
+        # clipping the final bay at the miniature map edge.
+        source_origin_x = min(0.0, *(bounds[0] for bounds in display_bounds.values()))
+        source_origin_y = min(0.0, *(bounds[1] for bounds in display_bounds.values()))
+        source_right = max(float(source_width), *(bounds[2] for bounds in display_bounds.values()))
+        source_bottom = max(float(source_height), *(bounds[3] for bounds in display_bounds.values()))
+        source_width = max(1.0, source_right - source_origin_x)
+        source_height = max(1.0, source_bottom - source_origin_y)
+        available_width = max(1, map_right - map_left - CAMERA_MAP_PADDING * 2)
+        available_height = max(1, map_bottom - map_top - CAMERA_MAP_PADDING * 2)
 
         scale = min(
-            (map_right - map_left) / max(1.0, source_width),
-            (map_bottom - map_top) / max(1.0, source_height),
+            available_width / source_width,
+            available_height / source_height,
         )
         viewport_width = int(round(source_width * scale))
         viewport_height = int(round(source_height * scale))
-        left = map_left + ((map_right - map_left) - viewport_width) // 2
-        top = map_top + ((map_bottom - map_top) - viewport_height) // 2
-        self.active_map_bounds = (left, top, left + viewport_width, top + viewport_height)
+        left = map_left + CAMERA_MAP_PADDING + (available_width - viewport_width) // 2
+        top = map_top + CAMERA_MAP_PADDING + (available_height - viewport_height) // 2
+        # The map border remains the full viewport; the camera-proportional
+        # layout is centered inside it with a safe visual margin.
+        self.active_map_bounds = self.map_bounds
         self.camera_transform = (left, top, scale)
+        self.camera_source_origin = (source_origin_x, source_origin_y)
         self.grid_origin = (left, top)
 
         def transform(point):
-            return int(round(left + point[0] * scale)), int(round(top + point[1] * scale))
+            return (
+                int(round(left + (point[0] - source_origin_x) * scale)),
+                int(round(top + (point[1] - source_origin_y) * scale)),
+            )
 
-        display_bounds = self._driver_display_bounds(slots)
         for index, slot in enumerate(slots):
             current_id = slot_id(slot, index)
-            source_left, source_top, source_right, source_bottom = display_bounds[current_id]
+            slot_left, slot_top, slot_right, slot_bottom = display_bounds[current_id]
             polygon = np.array(
                 [
-                    transform((source_left, source_top)),
-                    transform((source_right, source_top)),
-                    transform((source_right, source_bottom)),
-                    transform((source_left, source_bottom)),
+                    transform((slot_left, slot_top)),
+                    transform((slot_right, slot_top)),
+                    transform((slot_right, slot_bottom)),
+                    transform((slot_left, slot_bottom)),
                 ],
                 dtype=np.int32,
             )
@@ -491,7 +513,11 @@ class DriverDisplayRenderer:
     def _source_to_map(self, point):
         if self.camera_transform is not None:
             left, top, scale = self.camera_transform
-            return int(round(left + point[0] * scale)), int(round(top + point[1] * scale))
+            source_left, source_top = self.camera_source_origin
+            return (
+                int(round(left + (point[0] - source_left) * scale)),
+                int(round(top + (point[1] - source_top) * scale)),
+            )
         left, top, right, bottom = self.active_map_bounds
         source_left, source_top, source_width, source_height = self.source_bounds
         margin = self.grid_size if self.layout_mode == "custom" else 24
@@ -769,7 +795,7 @@ class DriverDisplayRenderer:
 
     def _draw_map_contents(self, canvas, slots, results, camera_running):
         left, top, right, bottom = self.active_map_bounds
-        border_bounds = self.active_map_bounds if self.layout_mode == "camera" else self.map_bounds
+        border_bounds = self.map_bounds
         cv2.rectangle(canvas, border_bounds[:2], border_bounds[2:], MAP_LINE, 1, cv2.LINE_AA)
         if self.layout_mode == "custom":
             self._draw_grid(canvas)

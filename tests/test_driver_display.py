@@ -4,10 +4,15 @@ from pathlib import Path
 
 import numpy as np
 
-from driver_display import CUSTOM_GRID_COLUMNS, CUSTOM_GRID_ROWS, GRID, DriverDisplayRenderer
+from driver_display import CAMERA_MAP_PADDING, CUSTOM_GRID_COLUMNS, CUSTOM_GRID_ROWS, GRID, DriverDisplayRenderer
 
 
 class DriverDisplayGridTests(unittest.TestCase):
+    def test_guidance_map_uses_the_extended_viewport(self):
+        renderer = DriverDisplayRenderer(width=900, height=600)
+
+        self.assertEqual(renderer.map_bounds, (42, 108, 858, 532))
+
     def test_grid_layout_uses_unique_positions_and_uniform_slot_rectangles(self):
         slots = [
             {"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110},
@@ -302,7 +307,7 @@ class DriverDisplayGridTests(unittest.TestCase):
         renderer.render(slots, [{"slot_id": "P1", "occupied": False}], True, frame)
 
         polygon = renderer.slot_polygons["P1"]
-        self.assertEqual(renderer.active_map_bounds[2] - renderer.active_map_bounds[0], 796)
+        self.assertEqual(renderer.active_map_bounds[2] - renderer.active_map_bounds[0], 816)
         self.assertEqual(polygon[0][1], polygon[1][1])
         self.assertEqual(polygon[1][0], polygon[2][0])
         self.assertEqual(polygon[2][1], polygon[3][1])
@@ -349,6 +354,23 @@ class DriverDisplayGridTests(unittest.TestCase):
         fourth = renderer.slot_polygons["P4"]
         self.assertEqual(third[0][1], fourth[0][1])
         self.assertEqual(third[1][0], fourth[0][0])
+
+    def test_camera_layout_fits_slots_that_extend_past_the_camera_frame(self):
+        slots = [
+            {"id": "P1", "x": 20, "y": 90, "w": 34, "h": 70},
+            {"id": "P40", "x": 743, "y": 244, "w": 36, "h": 69},
+        ]
+        frame = np.zeros((400, 768, 3), dtype=np.uint8)
+        renderer = DriverDisplayRenderer(width=1920, height=1000, layout_mode="camera")
+
+        renderer.render(slots, [], True, frame)
+
+        left, top, right, bottom = renderer.active_map_bounds
+        for polygon in renderer.slot_polygons.values():
+            self.assertGreaterEqual(polygon[:, 0].min(), left + CAMERA_MAP_PADDING)
+            self.assertGreaterEqual(polygon[:, 1].min(), top + CAMERA_MAP_PADDING)
+            self.assertLessEqual(polygon[:, 0].max(), right - CAMERA_MAP_PADDING)
+            self.assertLessEqual(polygon[:, 1].max(), bottom - CAMERA_MAP_PADDING)
 
     def test_camera_layout_alignment_threshold_can_be_adjusted(self):
         slots = [
