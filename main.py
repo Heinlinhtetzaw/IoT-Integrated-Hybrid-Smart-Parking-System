@@ -133,6 +133,7 @@ class SmartParkingApp:
             driver_snap_to_grid,
             driver_grid_size,
             driver_layout,
+            auto_focus_guidance=False,
         )
         self.driver_display.load_positions(DRIVER_LAYOUT_PATH)
         self.driver_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
@@ -156,7 +157,17 @@ class SmartParkingApp:
         self.editor_move_entry_mode = False
         self.guidance_editor_mode = "camera"
         self.editor_drag_slot_id = None
-        self.custom_editor_display = DriverDisplayRenderer(width, height, layout_mode="custom")
+        self.editor_pan_active = False
+        self.editor_last_mouse = None
+        self.custom_editor_display = DriverDisplayRenderer(
+            driver_width,
+            driver_height,
+            driver_entry,
+            driver_snap_to_grid,
+            driver_grid_size,
+            layout_mode="custom",
+            auto_focus_guidance=False,
+        )
         self.custom_editor_display.load_positions(DRIVER_LAYOUT_PATH)
         self.custom_editor_display.set_routes(load_routes(ROUTES_PATH), load_entries(ROUTES_PATH))
 
@@ -340,6 +351,13 @@ class SmartParkingApp:
     def on_mouse(self, event, x, y, flags, param):
         if self.guidance_editor_active:
             if self.guidance_editor_mode == "custom":
+                if event == cv2.EVENT_MOUSEWHEEL:
+                    delta = (flags >> 16) & 0xFFFF
+                    if delta >= 0x8000:
+                        delta -= 0x10000
+                    if self.custom_editor_display.zoom_custom_viewport(x, y, 1 if delta > 0 else -1):
+                        self._sync_driver_custom_view()
+                    return
                 if event == cv2.EVENT_LBUTTONDOWN:
                     action = self.dashboard.hit_test(x, y)
                     if action:
@@ -347,11 +365,31 @@ class SmartParkingApp:
                         return
                     self.editor_drag_slot_id = self.custom_editor_display.slot_at(x, y)
                     self.custom_editor_display.selected_slot_id = self.editor_drag_slot_id
+                    self.editor_pan_active = self.editor_drag_slot_id is None
+                    self.editor_last_mouse = (x, y)
+                elif event == cv2.EVENT_RBUTTONDOWN:
+                    selected_slot_id = self.custom_editor_display.slot_at(x, y)
+                    if selected_slot_id:
+                        self.custom_editor_display.selected_slot_id = selected_slot_id
+                        self.custom_editor_display.toggle_slot_shape(selected_slot_id)
+                        self._sync_driver_custom_view()
                 elif event == cv2.EVENT_MOUSEMOVE and self.editor_drag_slot_id and flags & cv2.EVENT_FLAG_LBUTTON:
                     self.custom_editor_display.reposition_slot(self.editor_drag_slot_id, x, y)
+                    self._sync_driver_custom_view()
+                elif event == cv2.EVENT_MOUSEMOVE and self.editor_pan_active and flags & cv2.EVENT_FLAG_LBUTTON:
+                    if self.editor_last_mouse is not None:
+                        last_x, last_y = self.editor_last_mouse
+                        self.custom_editor_display.pan_custom_viewport_pixels(last_x - x, last_y - y)
+                        self._sync_driver_custom_view()
+                    self.editor_last_mouse = (x, y)
                 elif event == cv2.EVENT_LBUTTONUP and self.editor_drag_slot_id:
                     self.custom_editor_display.reposition_slot(self.editor_drag_slot_id, x, y)
+                    self._sync_driver_custom_view()
                     self.editor_drag_slot_id = None
+                    self.editor_last_mouse = None
+                elif event == cv2.EVENT_LBUTTONUP:
+                    self.editor_pan_active = False
+                    self.editor_last_mouse = None
                 return
             if event != cv2.EVENT_LBUTTONDOWN:
                 return
@@ -465,12 +503,21 @@ class SmartParkingApp:
         )
 
     def render_driver_display(self):
+        self._sync_driver_custom_view()
         return self.driver_display.render(
             slots=self.slots,
             results=self.results,
             camera_running=self.camera.is_opened,
             camera_frame=self.current_frame,
         )
+
+    def _sync_driver_custom_view(self):
+        if self.driver_display.layout_mode != "custom":
+            return
+        self.driver_display.grid_size = self.custom_editor_display.grid_size
+        self.driver_display.grid_step = self.custom_editor_display.grid_step
+        self.driver_display.custom_view_offset = self.custom_editor_display.custom_view_offset
+        self.driver_display.snap_to_grid = self.custom_editor_display.snap_to_grid
 
     def open_driver_window(self):
         cv2.namedWindow(DRIVER_WINDOW_NAME, cv2.WINDOW_NORMAL)
@@ -490,13 +537,9 @@ class SmartParkingApp:
         self.driver_window_visible = True
 
     def on_driver_mouse(self, event, x, y, flags, param):
-        if not self.driver_entry_selection_active or event != cv2.EVENT_LBUTTONDOWN:
-            return
-        if self.driver_display.set_entry_point(x, y):
-            self.driver_display.save_positions(DRIVER_LAYOUT_PATH)
-            self.analytics.add_event(datetime.now(), "Saved driver entry point")
-            print("Driver entry point saved.")
-        self.driver_entry_selection_active = False
+        if self.driver_entry_selection_active and event == cv2.EVENT_LBUTTONDOWN:
+            self.driver_entry_selection_active = False
+            print("Driver display is view-only. Use Guidance editor to change entry points.")
 
     def close_driver_window(self):
         try:
@@ -543,6 +586,17 @@ class SmartParkingApp:
 
     def _handle_key(self, key):
         if self.guidance_editor_active:
+            if self.guidance_editor_mode == "custom" and key in (81, 82, 83, 84):
+                pan_by_key = {
+                    81: (-1, 0),
+                    82: (0, -1),
+                    83: (1, 0),
+                    84: (0, 1),
+                }
+                columns, rows = pan_by_key[key]
+                self.custom_editor_display.pan_custom_viewport(columns, rows)
+                self._sync_driver_custom_view()
+                return
             if self.guidance_editor_mode == "custom" and self.custom_editor_display.selected_slot_id:
                 selected = self.custom_editor_display.selected_slot_id
                 if key in (ord("h"), ord("t")):
@@ -603,6 +657,7 @@ class SmartParkingApp:
             print("Click the driver guidance map to save the entry point.")
         elif key == ord("g"):
             self.driver_display.snap_to_grid = not self.driver_display.snap_to_grid
+            self.custom_editor_display.snap_to_grid = self.driver_display.snap_to_grid
             state = "enabled" if self.driver_display.snap_to_grid else "disabled"
             print(f"Driver display grid alignment {state}.")
         elif key == ord("i"):

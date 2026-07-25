@@ -35,6 +35,9 @@ GUIDE = (238, 210, 68)
 GRID = (32, 43, 36)
 DEFAULT_GRID_SIZE = 40
 MIN_GRID_SIZE = 20
+MAX_GRID_SIZE = 96
+CUSTOM_GRID_COLUMNS = 100
+CUSTOM_GRID_ROWS = 100
 
 
 def _put_text(image, text, position, scale, color, thickness=1):
@@ -72,13 +75,15 @@ class DriverDisplayRenderer:
         snap_to_grid=False,
         grid_size=DEFAULT_GRID_SIZE,
         layout_mode="custom",
+        auto_focus_guidance=True,
     ):
         self.width = max(640, int(width))
         self.height = max(420, int(height))
         self.entry_side = entry_side if entry_side in ENTRY_SIDES else "bottom"
         self.snap_to_grid = snap_to_grid
-        self.grid_size = max(MIN_GRID_SIZE, int(grid_size))
+        self.grid_size = min(MAX_GRID_SIZE, max(MIN_GRID_SIZE, int(grid_size)))
         self.layout_mode = layout_mode if layout_mode in LAYOUT_MODES else "custom"
+        self.auto_focus_guidance = auto_focus_guidance
         self.slot_rects = {}
         self.slot_polygons = {}
         self.slot_centers = {}
@@ -101,6 +106,11 @@ class DriverDisplayRenderer:
         self.entry_point_override = None
         self.camera_frame = None
         self.active_map_bounds = self.map_bounds
+        self.custom_view_offset = (0, 0)
+        self.custom_world_size = (
+            CUSTOM_GRID_COLUMNS * self.grid_size,
+            CUSTOM_GRID_ROWS * self.grid_size,
+        )
         self.source_bounds = (0.0, 0.0, 1.0, 1.0)
         self.camera_transform = None
 
@@ -130,6 +140,9 @@ class DriverDisplayRenderer:
         cv2.rectangle(canvas, (18, 18), (self.width - 19, self.height - 19), PANEL, -1)
         self._build_layout(slots)
         self.recommended_slot_id = self._choose_recommended_slot(slots, results, camera_running)
+        if self.layout_mode == "custom" and self.auto_focus_guidance:
+            self._focus_custom_viewport()
+            self._build_layout(slots)
         self._draw_header(canvas, results, camera_running)
         self._draw_map(canvas, slots, results, camera_running)
         self._draw_legend(canvas)
@@ -157,8 +170,6 @@ class DriverDisplayRenderer:
         summary_scale = min(0.64, self.width / 1400)
         size = cv2.getTextSize(summary, cv2.FONT_HERSHEY_SIMPLEX, summary_scale, 2)[0]
         _put_text(canvas, summary, (self.width - 42 - size[0], 64), summary_scale, summary_color, 2)
-        if self.guidance_warning:
-            _put_text(canvas, self.guidance_warning, (42, 102), 0.38, AMBER, 1)
         cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 2, cv2.LINE_AA)
         if self.layout_mode == "camera":
             _put_text(canvas, "CAMERA OVERLAY", (42, 102), 0.38, MUTED, 1)
@@ -166,9 +177,6 @@ class DriverDisplayRenderer:
             _put_text(canvas, f"CUSTOM GRID {self.grid_size}px", (42, 102), 0.38, MUTED, 1)
         else:
             _put_text(canvas, "CUSTOM LAYOUT", (42, 102), 0.38, MUTED, 1)
-        active_entry = self._active_entry()
-        if active_entry is not None:
-            _put_text(canvas, f"ACTIVE ENTRY {active_entry['id']}", (42, 121), 0.38, GUIDE, 1)
 
     def _build_layout(self, slots):
         self.slot_rects = {}
@@ -180,6 +188,10 @@ class DriverDisplayRenderer:
         self.grid_origin = None
         self.grid_step = self.grid_size
         self.active_map_bounds = self.map_bounds
+        self.custom_world_size = (
+            CUSTOM_GRID_COLUMNS * self.grid_size,
+            CUSTOM_GRID_ROWS * self.grid_size,
+        )
         if not slots:
             return
 
@@ -187,7 +199,16 @@ class DriverDisplayRenderer:
             self._build_camera_overlay_layout(slots)
             return
 
-        self.active_map_bounds = self.map_bounds
+        self._clamp_custom_view_offset()
+        viewport_left, viewport_top, viewport_right, viewport_bottom = self.map_bounds
+        view_x, view_y = self.custom_view_offset
+        world_width, world_height = self.custom_world_size
+        self.active_map_bounds = (
+            viewport_left - view_x,
+            viewport_top - view_y,
+            viewport_left - view_x + world_width,
+            viewport_top - view_y + world_height,
+        )
         left, top, right, bottom = self.active_map_bounds
 
         source_left = min(float(slot["x"]) for slot in slots)
@@ -198,16 +219,16 @@ class DriverDisplayRenderer:
         source_height = max(1.0, source_bottom - source_top)
         self.source_bounds = (source_left, source_top, source_width, source_height)
         self.camera_transform = None
-        map_width = right - left
-        map_height = bottom - top
+        map_width = world_width
+        map_height = world_height
 
         for index, slot in enumerate(slots):
             source_x = float(slot["x"] + slot["w"] / 2)
             source_y = float(slot["y"] + slot["h"] / 2)
             normalized_x = (source_x - source_left) / source_width
             normalized_y = (source_y - source_top) / source_height
-            center_x = int(left + 24 + normalized_x * max(1, map_width - 48))
-            center_y = int(top + 24 + normalized_y * max(1, map_height - 48))
+            center_x = int(left + self.grid_size + normalized_x * max(1, map_width - self.grid_size * 2))
+            center_y = int(top + self.grid_size + normalized_y * max(1, map_height - self.grid_size * 2))
             current_id = slot_id(slot, index)
             self.slot_centers[current_id] = (center_x, center_y)
             self.distance_centers[current_id] = (center_x, center_y)
@@ -247,6 +268,92 @@ class DriverDisplayRenderer:
             )
 
         self.map_routes = [[self._source_to_map(point) for point in route] for route in self.routes]
+
+    def _clamp_custom_view_offset(self):
+        viewport_left, viewport_top, viewport_right, viewport_bottom = self.map_bounds
+        viewport_width = viewport_right - viewport_left
+        viewport_height = viewport_bottom - viewport_top
+        world_width, world_height = self.custom_world_size
+        maximum_x = max(0, world_width - viewport_width)
+        maximum_y = max(0, world_height - viewport_height)
+        view_x, view_y = self.custom_view_offset
+        self.custom_view_offset = (
+            max(0, min(maximum_x, int(view_x))),
+            max(0, min(maximum_y, int(view_y))),
+        )
+
+    def _focus_custom_viewport(self):
+        viewport_left, viewport_top, viewport_right, viewport_bottom = self.map_bounds
+        viewport_width = viewport_right - viewport_left
+        viewport_height = viewport_bottom - viewport_top
+        if self.recommended_slot_id in self.slot_centers:
+            target_x, target_y = self.slot_centers[self.recommended_slot_id]
+        else:
+            target_x, target_y = self._entry_point()
+        target_world_x = target_x - self.active_map_bounds[0]
+        target_world_y = target_y - self.active_map_bounds[1]
+        self.custom_view_offset = (
+            int(round(target_world_x - viewport_width * 0.5)),
+            int(round(target_world_y - viewport_height * 0.5)),
+        )
+        self._clamp_custom_view_offset()
+
+    def pan_custom_viewport(self, columns=0, rows=0):
+        if self.layout_mode != "custom":
+            return
+        view_x, view_y = self.custom_view_offset
+        self.custom_view_offset = (
+            view_x + int(columns) * self.grid_size,
+            view_y + int(rows) * self.grid_size,
+        )
+        self._clamp_custom_view_offset()
+
+    def pan_custom_viewport_pixels(self, dx, dy):
+        if self.layout_mode != "custom":
+            return
+        view_x, view_y = self.custom_view_offset
+        self.custom_view_offset = (view_x + int(dx), view_y + int(dy))
+        self._clamp_custom_view_offset()
+
+    def zoom_custom_viewport(self, x, y, steps):
+        if self.layout_mode != "custom" or steps == 0:
+            return False
+        old_grid_size = self.grid_size
+        factor = 1.12 ** int(steps)
+        new_grid_size = min(MAX_GRID_SIZE, max(MIN_GRID_SIZE, int(round(old_grid_size * factor))))
+        if new_grid_size == old_grid_size:
+            return False
+
+        viewport_left, viewport_top, _, _ = self.map_bounds
+        view_x, view_y = self.custom_view_offset
+        world_x = view_x + max(0, int(x) - viewport_left)
+        world_y = view_y + max(0, int(y) - viewport_top)
+        scale = new_grid_size / old_grid_size
+
+        self.grid_size = new_grid_size
+        self.grid_step = new_grid_size
+        self.custom_world_size = (
+            CUSTOM_GRID_COLUMNS * self.grid_size,
+            CUSTOM_GRID_ROWS * self.grid_size,
+        )
+        self.custom_view_offset = (
+            int(round(world_x * scale - max(0, int(x) - viewport_left))),
+            int(round(world_y * scale - max(0, int(y) - viewport_top))),
+        )
+        self._clamp_custom_view_offset()
+        return True
+
+    def toggle_slot_shape(self, current_id):
+        current_shape = self.slot_shape_overrides.get(current_id)
+        if current_shape is None:
+            rect = self.slot_rects.get(current_id)
+            if rect is None:
+                return False
+            current_shape = "horizontal" if rect[2] - rect[0] >= rect[3] - rect[1] else "vertical"
+        return self.set_slot_shape(
+            current_id,
+            "vertical" if current_shape == "horizontal" else "horizontal",
+        )
 
     def _build_camera_overlay_layout(self, slots):
         """Preserve the camera overlay's source-relative slot geometry."""
@@ -290,9 +397,10 @@ class DriverDisplayRenderer:
             return int(round(left + point[0] * scale)), int(round(top + point[1] * scale))
         left, top, right, bottom = self.active_map_bounds
         source_left, source_top, source_width, source_height = self.source_bounds
+        margin = self.grid_size if self.layout_mode == "custom" else 24
         return (
-            int(left + 24 + (float(point[0]) - source_left) / source_width * max(1, right - left - 48)),
-            int(top + 24 + (float(point[1]) - source_top) / source_height * max(1, bottom - top - 48)),
+            int(left + margin + (float(point[0]) - source_left) / source_width * max(1, right - left - margin * 2)),
+            int(top + margin + (float(point[1]) - source_top) / source_height * max(1, bottom - top - margin * 2)),
         )
 
     def _clamp_centers_to_map(self, slot_size):
@@ -564,9 +672,21 @@ class DriverDisplayRenderer:
         )
 
     def _draw_map(self, canvas, slots, results, camera_running):
+        if self.layout_mode == "custom":
+            map_layer = canvas.copy()
+            self._draw_map_contents(map_layer, slots, results, camera_running)
+            left, top, right, bottom = self.map_bounds
+            canvas[top:bottom, left:right] = map_layer[top:bottom, left:right]
+            cv2.rectangle(canvas, (left, top), (right, bottom), MAP_LINE, 1, cv2.LINE_AA)
+            return
+
+        self._draw_map_contents(canvas, slots, results, camera_running)
+
+    def _draw_map_contents(self, canvas, slots, results, camera_running):
         left, top, right, bottom = self.active_map_bounds
+        border_bounds = self.active_map_bounds if self.layout_mode == "camera" else self.map_bounds
         self._draw_camera_background(canvas)
-        cv2.rectangle(canvas, (left, top), (right, bottom), MAP_LINE, 1, cv2.LINE_AA)
+        cv2.rectangle(canvas, border_bounds[:2], border_bounds[2:], MAP_LINE, 1, cv2.LINE_AA)
         if self.layout_mode == "custom":
             self._draw_grid(canvas)
             self._draw_aisle(canvas)

@@ -2,6 +2,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dashboard import (
@@ -87,6 +89,27 @@ class DashboardControlTests(unittest.TestCase):
             },
         )
         self.assertNotIn("editor_road", renderer.buttons)
+
+    def test_custom_guidance_editor_controls_fit_custom_canvas(self):
+        renderer = DashboardRenderer(width=1280, height=720)
+        custom_canvas = np.zeros((600, 900, 3), dtype=np.uint8)
+
+        output = renderer.render_guidance_editor(
+            frame=None,
+            slots=[],
+            entries=[],
+            entry_mode=False,
+            editor_mode="custom",
+            custom_canvas=custom_canvas,
+        )
+
+        self.assertEqual(output.shape[:2], (600, 900))
+        for bounds in renderer.buttons.values():
+            x1, y1, x2, y2 = bounds
+            self.assertGreaterEqual(x1, 0)
+            self.assertGreaterEqual(y1, 0)
+            self.assertLessEqual(x2, 900)
+            self.assertLessEqual(y2, 600)
 
 
 if __name__ == "__main__":

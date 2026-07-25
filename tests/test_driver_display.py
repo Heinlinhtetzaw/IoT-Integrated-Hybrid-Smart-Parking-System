@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from driver_display import DriverDisplayRenderer
+from driver_display import CUSTOM_GRID_COLUMNS, CUSTOM_GRID_ROWS, GRID, DriverDisplayRenderer
 
 
 class DriverDisplayGridTests(unittest.TestCase):
@@ -28,6 +28,76 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertEqual(slot_width, (slot_height * 5) // 2)
         self.assertEqual(slots[1]["w"], 45)
         self.assertEqual(slots[1]["h"], 65)
+
+    def test_custom_layout_uses_fixed_large_grid_world(self):
+        slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
+        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40, auto_focus_guidance=False)
+
+        renderer._build_layout(slots)
+
+        left, top, right, bottom = renderer.active_map_bounds
+        self.assertEqual(right - left, CUSTOM_GRID_COLUMNS * renderer.grid_size)
+        self.assertEqual(bottom - top, CUSTOM_GRID_ROWS * renderer.grid_size)
+        viewport_left, viewport_top, viewport_right, viewport_bottom = renderer.map_bounds
+        self.assertLess(viewport_right - viewport_left, right - left)
+        self.assertLess(viewport_bottom - viewport_top, bottom - top)
+
+    def test_custom_layout_pans_by_grid_block(self):
+        slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
+        renderer = DriverDisplayRenderer(grid_size=40, auto_focus_guidance=False)
+        renderer._build_layout(slots)
+        original_bounds = renderer.active_map_bounds
+
+        renderer.pan_custom_viewport(columns=1, rows=1)
+        renderer._build_layout(slots)
+
+        self.assertEqual(renderer.custom_view_offset, (40, 40))
+        self.assertEqual(renderer.active_map_bounds[0], original_bounds[0] - 40)
+        self.assertEqual(renderer.active_map_bounds[1], original_bounds[1] - 40)
+
+    def test_custom_layout_zoom_keeps_cursor_world_point_stable(self):
+        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40, auto_focus_guidance=False)
+        x, y = 300, 260
+        world_before = (
+            renderer.custom_view_offset[0] + x - renderer.map_bounds[0],
+            renderer.custom_view_offset[1] + y - renderer.map_bounds[1],
+        )
+
+        self.assertTrue(renderer.zoom_custom_viewport(x, y, 1))
+
+        scale = renderer.grid_size / 40
+        world_after = (
+            renderer.custom_view_offset[0] + x - renderer.map_bounds[0],
+            renderer.custom_view_offset[1] + y - renderer.map_bounds[1],
+        )
+        self.assertAlmostEqual(world_after[0], world_before[0] * scale, delta=1)
+        self.assertAlmostEqual(world_after[1], world_before[1] * scale, delta=1)
+
+    def test_toggle_slot_shape_switches_orientation(self):
+        slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]
+        renderer = DriverDisplayRenderer(auto_focus_guidance=False)
+        renderer._build_layout(slots)
+
+        self.assertTrue(renderer.toggle_slot_shape("P1"))
+
+        self.assertEqual(renderer.slot_shape_overrides["P1"], "vertical")
+
+    def test_custom_layout_grid_is_clipped_to_map_box(self):
+        slots = [
+            {"id": "P1", "x": 0, "y": 0, "w": 30, "h": 30},
+            {"id": "P2", "x": 100, "y": 600, "w": 30, "h": 30},
+        ]
+        results = [
+            {"slot_id": "P1", "occupied": True},
+            {"slot_id": "P2", "occupied": False},
+        ]
+        renderer = DriverDisplayRenderer(width=900, height=600, grid_size=40)
+
+        canvas = renderer.render(slots, results, camera_running=True)
+
+        map_top = renderer.map_bounds[1]
+        header_region = canvas[:map_top, :, :]
+        self.assertFalse(np.any(np.all(header_region == GRID, axis=2)))
 
     def test_reposition_keeps_the_detection_slot_unchanged(self):
         slots = [{"id": "P1", "x": 10, "y": 10, "w": 70, "h": 110}]

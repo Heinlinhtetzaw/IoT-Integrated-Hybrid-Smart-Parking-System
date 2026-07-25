@@ -200,20 +200,21 @@ class DashboardRenderer:
     def render_guidance_editor(self, frame, slots, entries, entry_mode, editor_mode="camera", custom_canvas=None):
         """Render the admin-only entry and driver-layout editing screen."""
         canvas = custom_canvas.copy() if editor_mode == "custom" and custom_canvas is not None else np.full((self.height, self.width, 3), BG, dtype=np.uint8)
+        canvas_height, canvas_width = canvas.shape[:2]
         self.buttons = {}
         title = "CUSTOM LAYOUT EDITOR" if editor_mode == "custom" else "CAMERA OVERLAY EDITOR"
         subtitle = "Arrange driver-display bays; the driver window uses this layout." if editor_mode == "custom" else "Define physical entry points on the camera image."
-        cv2.rectangle(canvas, (24, 22), (self.width - 24, 86), SURFACE, -1)
+        cv2.rectangle(canvas, (24, 22), (canvas_width - 24, 86), SURFACE, -1)
         _put_text(canvas, title, (42, 52), 0.75, TEXT, 2)
         _put_text(canvas, subtitle, (42, 76), 0.42, MUTED, 1)
-        self._button(canvas, ACTION_EDITOR_CAMERA, "CAMERA", (self.width - 286, 36, self.width - 180, 68), CYAN)
-        self._button(canvas, ACTION_EDITOR_CUSTOM, "CUSTOM GRID", (self.width - 168, 36, self.width - 42, 68), AMBER)
+        self._button(canvas, ACTION_EDITOR_CAMERA, "CAMERA", (canvas_width - 286, 36, canvas_width - 180, 68), CYAN)
+        self._button(canvas, ACTION_EDITOR_CUSTOM, "CUSTOM GRID", (canvas_width - 168, 36, canvas_width - 42, 68), AMBER)
         if editor_mode == "custom":
             self.editor_image_rect = None
-            self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (self.width - 250, self.height - 88, self.width - 150, self.height - 52), GREEN)
-            self._button(canvas, ACTION_EDITOR_BACK, "BACK", (self.width - 138, self.height - 88, self.width - 42, self.height - 52), LINE)
+            self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (canvas_width - 250, canvas_height - 88, canvas_width - 150, canvas_height - 52), GREEN)
+            self._button(canvas, ACTION_EDITOR_BACK, "BACK", (canvas_width - 138, canvas_height - 88, canvas_width - 42, canvas_height - 52), LINE)
             return canvas
-        image_rect = (42, 100, self.width - 42, self.height - 104)
+        image_rect = (42, 100, canvas_width - 42, canvas_height - 104)
         x1, y1, x2, y2 = image_rect
         if frame is None:
             _put_text(canvas, "START THE CAMERA TO EDIT GUIDANCE", (x1 + 30, y1 + 60), 0.6, AMBER, 1)
@@ -248,9 +249,9 @@ class DashboardRenderer:
             else:
                 _put_text(canvas, "Click entry: M move, F rename, Del delete", (view_left + 16, view_top + 28), 0.42, TEXT, 1)
 
-        self._button(canvas, ACTION_EDITOR_ENTRY, "ENTRY MODE", (42, self.height - 88, 190, self.height - 52), AMBER)
-        self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (self.width - 250, self.height - 88, self.width - 150, self.height - 52), GREEN)
-        self._button(canvas, ACTION_EDITOR_BACK, "BACK", (self.width - 138, self.height - 88, self.width - 42, self.height - 52), LINE)
+        self._button(canvas, ACTION_EDITOR_ENTRY, "ENTRY MODE", (42, canvas_height - 88, 190, canvas_height - 52), AMBER)
+        self._button(canvas, ACTION_EDITOR_SAVE, "SAVE", (canvas_width - 250, canvas_height - 88, canvas_width - 150, canvas_height - 52), GREEN)
+        self._button(canvas, ACTION_EDITOR_BACK, "BACK", (canvas_width - 138, canvas_height - 88, canvas_width - 42, canvas_height - 52), LINE)
         return canvas
 
     def editor_to_source(self, x, y):
