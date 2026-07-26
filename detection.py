@@ -135,6 +135,7 @@ class TraditionalDetectionEngine:
         for index, slot in enumerate(slots):
             clipped = clipped_slot_rect(slot, frame.shape)
             white_pixels = 0
+            roi_pixels = 0
             if clipped is not None:
                 x1, y1, x2, y2 = clipped
                 polygon = clipped_slot_polygon(slot, frame.shape)
@@ -144,14 +145,19 @@ class TraditionalDetectionEngine:
                     cv2.fillPoly(mask, [local_polygon], 255)
                     masked_threshold = cv2.bitwise_and(threshold[y1:y2, x1:x2], mask)
                     white_pixels = cv2.countNonZero(masked_threshold)
+                    roi_pixels = cv2.countNonZero(mask)
+
+            normalized_score = int(round((white_pixels * 10000) / roi_pixels)) if roi_pixels else 0
 
             results.append({
                 "slot_id": slot_id(slot, index),
                 "slot": slot,
-                "occupied": white_pixels > int(slot.get("traditional_threshold", self.threshold_pixel)),
+                "occupied": normalized_score > self.threshold_pixel,
                 "score": white_pixels,
-                "threshold": int(slot.get("traditional_threshold", self.threshold_pixel)),
-                "label": str(white_pixels) if clipped is not None else "invalid slot",
+                "normalized_score": normalized_score,
+                "roi_pixels": roi_pixels,
+                "threshold": self.threshold_pixel,
+                "label": str(normalized_score) if clipped is not None else "invalid slot",
             })
         return results
 

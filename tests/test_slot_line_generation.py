@@ -1,8 +1,11 @@
 import unittest
 
 import cv2
+import numpy as np
 
 from slots_selection_section import (
+    EDITOR_HEIGHT,
+    EDITOR_WIDTH,
     STYLE_ONE_SIDE,
     STYLE_TWO_SIDES,
     SlotSelector,
@@ -14,6 +17,23 @@ from slots_selection_section import (
 
 
 class SlotLineGenerationTests(unittest.TestCase):
+    def test_editor_canvas_and_sidebar_are_fixed_for_different_sources(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.slots = []
+        selector.entries = []
+        selector.points = []
+        selector.line_points = []
+        selector.selected_slot_index = None
+        selector.mode = "manual"
+        selector.parking_style = STYLE_ONE_SIDE
+        selector.horizontal_line_depth = 90
+        selector.vertical_line_depth = 90
+
+        for source_shape in ((720, 1280, 3), (2160, 3840, 3)):
+            selector.base_image = np.zeros(source_shape, dtype=np.uint8)
+            selector.redraw()
+            self.assertEqual(selector.image.shape, (EDITOR_HEIGHT, EDITOR_WIDTH, 3))
+
     def test_one_side_line_generates_adjacent_slot_polygons(self):
         ids = iter(["P1", "P2"])
 

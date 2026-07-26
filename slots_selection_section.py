@@ -37,11 +37,13 @@ UI_BACKGROUND = (20, 29, 25)
 UI_TEXT = (232, 241, 235)
 UI_MUTED_TEXT = (173, 193, 180)
 UI_ACCENT = (84, 206, 138)
-# Keep the control panel legible beside high-resolution USB camera frames.
-# This is deliberately a canvas-side layout rather than native OpenCV
-# trackbars, so the controls look and behave the same for cameras and videos.
-SIDEBAR_WIDTH = 560
-SIDEBAR_PADDING = 44
+# Keep the control panel independent of the source resolution.  The editor
+# renders a fixed canvas and fits the camera/video preview into the remaining
+# area, so switching between a USB camera and a video never rescales the UI.
+EDITOR_WIDTH = 1920
+EDITOR_HEIGHT = 1080
+SIDEBAR_WIDTH = 430
+SIDEBAR_PADDING = 32
 MIN_SLOT_DEPTH = 20
 MAX_SLOT_DEPTH = 260
 DEFAULT_SLOT_DEPTH = 90
@@ -168,6 +170,9 @@ class SlotSelector:
         self.lens_correction = LensCorrection(self.camera.source, lens_calibration, undistort)
         self.base_image = None
         self.image = None
+        self.preview_scale = 1.0
+        self.preview_offset = (SIDEBAR_WIDTH, 0)
+        self.preview_size = (0, 0)
         self.slots = load_slots(JSON_PATH)
         self.entries = load_entries(ROUTES_PATH)
         self.points = []
@@ -256,12 +261,23 @@ class SlotSelector:
         )
 
     def _draw_help(self):
-        """Place editor guidance beside the camera image, never on top of it."""
-        height, width = self.image.shape[:2]
+        """Place fixed editor guidance beside an aspect-ratio-preserved preview."""
         camera_image = self.image
-        self.image = np.full((height, width + SIDEBAR_WIDTH, 3), UI_BACKGROUND, dtype=np.uint8)
-        self.image[:, SIDEBAR_WIDTH:] = camera_image
-        cv2.line(self.image, (SIDEBAR_WIDTH - 1, 0), (SIDEBAR_WIDTH - 1, height), (56, 75, 63), 1)
+        source_height, source_width = camera_image.shape[:2]
+        preview_width = EDITOR_WIDTH - SIDEBAR_WIDTH
+        self.preview_scale = min(preview_width / source_width, EDITOR_HEIGHT / source_height)
+        scaled_width = max(1, int(round(source_width * self.preview_scale)))
+        scaled_height = max(1, int(round(source_height * self.preview_scale)))
+        interpolation = cv2.INTER_AREA if self.preview_scale < 1 else cv2.INTER_LINEAR
+        preview = cv2.resize(camera_image, (scaled_width, scaled_height), interpolation=interpolation)
+        preview_x = SIDEBAR_WIDTH + (preview_width - scaled_width) // 2
+        preview_y = (EDITOR_HEIGHT - scaled_height) // 2
+        self.preview_offset = (preview_x, preview_y)
+        self.preview_size = (scaled_width, scaled_height)
+
+        self.image = np.full((EDITOR_HEIGHT, EDITOR_WIDTH, 3), UI_BACKGROUND, dtype=np.uint8)
+        self.image[preview_y:preview_y + scaled_height, preview_x:preview_x + scaled_width] = preview
+        cv2.line(self.image, (SIDEBAR_WIDTH - 1, 0), (SIDEBAR_WIDTH - 1, EDITOR_HEIGHT), (56, 75, 63), 1)
 
         style_label = "ONE SIDE" if self.parking_style == STYLE_ONE_SIDE else "TWO SIDES"
         mode_label = {MODE_MANUAL: "MANUAL", MODE_LINE: "SLOT ROW", MODE_EDIT: "EDIT", MODE_ENTRY: "ENTRY POINT"}[self.mode]
@@ -283,14 +299,14 @@ class SlotSelector:
         }[self.mode]
         # Keep a generous gap after the depth controls.  A separator line here
         # can coincide with the vertical slider on shorter camera frames.
-        action_y = min(SIDEBAR_ACTION_Y, height - 340)
+        action_y = SIDEBAR_ACTION_Y
         cv2.putText(self.image, "CURRENT ACTION", (SIDEBAR_PADDING, action_y), cv2.FONT_HERSHEY_SIMPLEX, 0.72, UI_MUTED_TEXT, 2, cv2.LINE_AA)
         for index, line in enumerate(hint_lines):
             cv2.putText(self.image, line, (SIDEBAR_PADDING, action_y + 56 + index * 44), cv2.FONT_HERSHEY_SIMPLEX, 0.90, UI_TEXT, 2, cv2.LINE_AA)
-        cv2.putText(self.image, "M manual  L row  X edit  E entry", (SIDEBAR_PADDING, height - 140), cv2.FONT_HERSHEY_SIMPLEX, 0.62, UI_MUTED_TEXT, 1, cv2.LINE_AA)
-        cv2.putText(self.image, "1/2 sides  S save  U undo", (SIDEBAR_PADDING, height - 92), cv2.FONT_HERSHEY_SIMPLEX, 0.70, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, "M manual  L row  X edit  E entry", (SIDEBAR_PADDING, EDITOR_HEIGHT - 140), cv2.FONT_HERSHEY_SIMPLEX, 0.62, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, "1/2 sides  S save  U undo", (SIDEBAR_PADDING, EDITOR_HEIGHT - 92), cv2.FONT_HERSHEY_SIMPLEX, 0.70, UI_MUTED_TEXT, 1, cv2.LINE_AA)
         delete_label = "D/Del remove entry" if self.mode == MODE_ENTRY else "D/Del delete selected"
-        cv2.putText(self.image, delete_label, (SIDEBAR_PADDING, height - 44), cv2.FONT_HERSHEY_SIMPLEX, 0.70, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, delete_label, (SIDEBAR_PADDING, EDITOR_HEIGHT - 44), cv2.FONT_HERSHEY_SIMPLEX, 0.70, UI_MUTED_TEXT, 1, cv2.LINE_AA)
 
     def _draw_legacy_help(self):
         height, width = self.image.shape[:2]
@@ -352,7 +368,13 @@ class SlotSelector:
             return
         if x < SIDEBAR_WIDTH:
             return
-        x -= SIDEBAR_WIDTH
+        preview_x, preview_y = self.preview_offset
+        preview_width, preview_height = self.preview_size
+        if not (preview_x <= x < preview_x + preview_width and preview_y <= y < preview_y + preview_height):
+            return
+        source_height, source_width = self.base_image.shape[:2]
+        x = min(source_width - 1, int((x - preview_x) / self.preview_scale))
+        y = min(source_height - 1, int((y - preview_y) / self.preview_scale))
         if self.mode == MODE_ENTRY:
             self.handle_entry_mouse(event, x, y, flags)
             return

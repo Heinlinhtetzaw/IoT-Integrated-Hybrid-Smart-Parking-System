@@ -62,7 +62,7 @@ Click **Select Slots** in the dashboard, or launch the selector directly:
 python slots_selection_section.py
 ```
 
-The selector loads the chosen source's first frame. It writes slot data to `parking_slots.json` and the primary entry point to `parking_routes.json`. Its enlarged left-side controls use the same layout for USB cameras and loaded videos, so the mode, depth sliders, and keyboard reference remain readable with high-resolution camera feeds.
+The selector loads the chosen source's first frame. It writes slot data to `parking_slots.json` and the primary entry point to `parking_routes.json`. Its left-side control panel has a fixed position and size for USB cameras and loaded videos; only the preview changes to fit the remaining editor area.
 
 - `M`: manual mode; click four slot corners in either winding order.
 - `L`: row-generator mode; click a baseline, then choose the number of spaces.
@@ -88,7 +88,7 @@ The default `--driver-layout camera` view uses source-space geometry. `--driver-
 
 ## Detection modes
 
-**Traditional** applies adaptive thresholding and counts white pixels inside each slot polygon. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
+**Traditional** applies adaptive thresholding and measures the white-pixel density inside each slot polygon. The threshold uses density units (white pixels per 10,000 valid ROI pixels), so it remains comparable across differently sized parking slots. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
 
 **AI-Powered** runs YOLO once per frame, then matches supported vehicle detections to slot polygons using center and overlap checks. The dashboard can switch between `besttc.pt` and `yolov8n.pt`; loading a video through the dashboard selects `bestvd.pt`, so that file must be present for AI detection in that workflow. Pass `--model` to select a model at startup.
 
@@ -96,9 +96,9 @@ By default, a state change requires three consistent frames. Change this with `-
 
 ### Calibrate Traditional detection
 
-In **Traditional** mode, use **CAP EMPTY** and click slots that are known to be empty in the video preview; then select **START EMPTY** to capture 30 frames. Repeat with **CAP OCC** for known occupied slots. Cyan outlines show the selected slots.
+In **Traditional** mode, use **CAP EMPTY** and click several slots that are known to be empty in the video preview; then select **START EMPTY** to begin a fresh 30-frame calibration session. Repeat with **CAP OCC** for any currently occupied slots. The two selections do not need to contain the same slot IDs. Cyan outlines show the selected slots.
 
-When the empty and occupied score ranges separate safely, the dashboard shows a recommended global threshold. Select **APPLY REC** to save a calibrated `traditional_threshold` on every slot with a valid recommendation. The global threshold remains the fallback for slots that were not calibrated, and `+` / `-` does not overwrite per-slot calibration.
+The application uses the empty 95th-percentile density and occupied 5th-percentile density to create one recommendation when the ranges separate safely. The threshold label changes to **REC. THRESHOLD** and updates live. Use `-` / `+` for a final administrator adjustment, then select **APPLY REC** to persist the one global threshold in `traditional_calibration.json`. If the ranges overlap, no recommendation is shown: capture more representative empty and occupied examples instead. Existing optional per-slot `traditional_threshold` values are preserved in slot data but are not used by the global workflow.
 
 ## Optional fisheye correction
 
@@ -153,6 +153,7 @@ routes.py                   Route and entry-point persistence helpers
 lens_correction.py          Source-specific lens correction
 calibrate_*.py              Checkerboard calibration helpers
 parking_slots.json          Saved parking-slot ROI data
+traditional_calibration.json Saved applied global Traditional threshold
 parking_routes.json         Saved entry points and legacy route data
 driver_layout.json          Saved driver-display layout state
 docs/                       Architecture and operational documentation

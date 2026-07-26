@@ -10,7 +10,7 @@ import cv2
 
 try:
     from .analytics import ParkingAnalytics
-    from .calibration import TraditionalCalibration
+    from .calibration import TraditionalCalibration, load_global_threshold, save_global_threshold
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from .lens_correction import LensCorrection
     from .dashboard import (
@@ -61,7 +61,7 @@ try:
     from .routes import load_entries, save_routes
 except ImportError:
     from analytics import ParkingAnalytics
-    from calibration import TraditionalCalibration
+    from calibration import TraditionalCalibration, load_global_threshold, save_global_threshold
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from lens_correction import LensCorrection
     from dashboard import (
@@ -109,6 +109,7 @@ except ImportError:
 
 BASE_DIR = Path(__file__).resolve().parent
 JSON_PATH = BASE_DIR / "parking_slots.json"
+TRADITIONAL_CALIBRATION_PATH = BASE_DIR / "traditional_calibration.json"
 DRIVER_LAYOUT_PATH = BASE_DIR / "driver_layout.json"
 ROUTES_PATH = BASE_DIR / "parking_routes.json"
 DEFAULT_LENS_CALIBRATION_PATH = BASE_DIR / "lens_calibration.json"
@@ -138,7 +139,9 @@ class SmartParkingApp:
         self.camera = CameraSource(source)
         self.lens_calibration_path = Path(lens_calibration_path)
         self.lens_correction = LensCorrection(self.camera.source, self.lens_calibration_path, lens_correction)
-        self.threshold = max(0, int(threshold))
+        self.threshold = load_global_threshold(TRADITIONAL_CALIBRATION_PATH)
+        if self.threshold is None:
+            self.threshold = max(0, int(threshold))
         self.active_mode = MODE_TRADITIONAL
         self.slots = load_slots(JSON_PATH)
         self.analytics = ParkingAnalytics(smoothing_frames=smoothing_frames)
@@ -347,6 +350,8 @@ class SmartParkingApp:
         if not self.camera.is_opened or not self.slots:
             print("Start the camera and configure slots before calibration.")
             return
+        if label == "empty":
+            self.traditional_calibration.reset()
         self.calibration_selection_label = label
         self.calibration_selected_slot_ids = set()
         print(f"Select the known {label} slots in the preview, then click START {label.upper()}.")
@@ -388,16 +393,16 @@ class SmartParkingApp:
         return False
 
     def apply_traditional_calibration(self):
-        changed = self.traditional_calibration.apply(self.slots)
-        if not changed:
-            print("No safe calibration is ready. Capture both EMPTY and OCCUPIED samples with separated pixel ranges.")
+        recommended = self.traditional_calibration.global_suggestion()
+        if recommended is None:
+            print("No safe global recommendation is ready. Capture EMPTY and OCCUPIED slots with separated density ranges.")
             return
-        self.slots = save_slots(JSON_PATH, self.slots)
-        self.analytics.add_event(datetime.now(), f"Applied Traditional thresholds: {', '.join(changed)}")
-        print(f"Applied Traditional thresholds: {', '.join(changed)}")
+        save_global_threshold(TRADITIONAL_CALIBRATION_PATH, self.threshold)
+        self.analytics.add_event(datetime.now(), f"Applied global Traditional threshold: {self.threshold}")
+        print(f"Applied global Traditional threshold: {self.threshold}")
 
     def update_calibrated_global_threshold(self):
-        recommended = self.traditional_calibration.global_suggestion(self.slots)
+        recommended = self.traditional_calibration.global_suggestion()
         if recommended is None:
             return
         self.set_threshold(recommended)
@@ -626,7 +631,7 @@ class SmartParkingApp:
             calibration_selected_slot_ids=self.calibration_selected_slot_ids,
             calibration_capturing=self.traditional_calibration.capturing,
             calibration_remaining_frames=self.traditional_calibration.remaining_frames,
-            calibration_recommendation=self.traditional_calibration.global_suggestion(self.slots),
+            calibration_recommendation=self.traditional_calibration.global_suggestion(),
         )
 
     def render_driver_display(self):

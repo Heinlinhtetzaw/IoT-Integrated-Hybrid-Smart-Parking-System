@@ -1,14 +1,18 @@
-"""Calibration workflows for detector-specific runtime settings."""
+"""Calibration workflows and persistence for Traditional detection settings."""
+
+import json
+from pathlib import Path
 
 import numpy as np
 
 
 class TraditionalCalibration:
-    """Collect labelled pixel-count samples and recommend safe slot thresholds."""
+    """Collect global labelled density samples and recommend one safe threshold."""
 
     def __init__(self, frames_per_capture=30):
         self.frames_per_capture = max(1, int(frames_per_capture))
-        self.samples = {"empty": {}, "occupied": {}}
+        self.samples = {"empty": [], "occupied": []}
+        self.sampled_slot_ids = {"empty": set(), "occupied": set()}
         self.capture_label = None
         self.capture_slot_ids = set()
         self.remaining_frames = 0
@@ -16,6 +20,11 @@ class TraditionalCalibration:
     @property
     def capturing(self):
         return self.capture_label is not None
+
+    def reset(self):
+        """Discard prior evidence before starting a new calibration session."""
+        self.samples = {"empty": [], "occupied": []}
+        self.sampled_slot_ids = {"empty": set(), "occupied": set()}
 
     def start_capture(self, label, slot_ids):
         if label not in self.samples:
@@ -29,10 +38,14 @@ class TraditionalCalibration:
         if not self.capturing:
             return False
 
-        scores = {result["slot_id"]: int(result["score"]) for result in results}
+        scores = {
+            result["slot_id"]: int(result.get("normalized_score", result["score"]))
+            for result in results
+        }
         for current_id in self.capture_slot_ids:
             if current_id in scores:
-                self.samples[self.capture_label].setdefault(current_id, []).append(scores[current_id])
+                self.samples[self.capture_label].append(scores[current_id])
+                self.sampled_slot_ids[self.capture_label].add(current_id)
 
         self.remaining_frames -= 1
         if self.remaining_frames > 0:
@@ -43,45 +56,56 @@ class TraditionalCalibration:
         self.remaining_frames = 0
         return True
 
-    def suggestion_for(self, slot_id):
-        empty_scores = self.samples["empty"].get(str(slot_id), [])
-        occupied_scores = self.samples["occupied"].get(str(slot_id), [])
+    def recommendation(self):
+        """Return the safe global threshold derived from labelled density pools."""
+        empty_scores = self.samples["empty"]
+        occupied_scores = self.samples["occupied"]
         if not empty_scores or not occupied_scores:
             return None
 
         empty_upper = int(round(np.percentile(empty_scores, 95)))
         occupied_lower = int(round(np.percentile(occupied_scores, 5)))
         if occupied_lower <= empty_upper:
-            return {"ready": False, "threshold": None}
+            return {
+                "ready": False,
+                "threshold": None,
+                "empty_upper": empty_upper,
+                "occupied_lower": occupied_lower,
+            }
         return {
             "ready": True,
             "threshold": int(round((empty_upper + occupied_lower) / 2)),
+            "empty_upper": empty_upper,
+            "occupied_lower": occupied_lower,
         }
 
-    def suggestions(self, slots):
+    def global_suggestion(self):
+        recommendation = self.recommendation()
+        return recommendation["threshold"] if recommendation and recommendation["ready"] else None
+
+    def sample_summary(self):
+        """Return display-ready counts without exposing the raw sample arrays."""
         return {
-            str(slot.get("id", f"P{index + 1}")): self.suggestion_for(slot.get("id", f"P{index + 1}"))
-            for index, slot in enumerate(slots)
+            label: {
+                "slots": len(self.sampled_slot_ids[label]),
+                "frames": len(self.samples[label]),
+            }
+            for label in self.samples
         }
 
-    def global_suggestion(self, slots):
-        """Return the median of valid slot recommendations, if any."""
-        ready_thresholds = [
-            suggestion["threshold"]
-            for suggestion in self.suggestions(slots).values()
-            if suggestion and suggestion["ready"]
-        ]
-        if not ready_thresholds:
-            return None
-        return int(round(np.median(ready_thresholds)))
 
-    def apply(self, slots):
-        """Persist valid recommendations on their individual slot records."""
-        changed = []
-        for index, slot in enumerate(slots):
-            current_id = str(slot.get("id", f"P{index + 1}"))
-            suggestion = self.suggestion_for(current_id)
-            if suggestion and suggestion["ready"]:
-                slot["traditional_threshold"] = suggestion["threshold"]
-                changed.append(current_id)
-        return changed
+def load_global_threshold(path):
+    """Load the last applied global density threshold, if it is valid."""
+    try:
+        with Path(path).open("r", encoding="utf-8") as handle:
+            value = json.load(handle).get("global_density_threshold")
+        return max(0, int(value)) if value is not None else None
+    except (OSError, ValueError, json.JSONDecodeError, AttributeError):
+        return None
+
+
+def save_global_threshold(path, threshold):
+    """Persist the administrator-applied global density threshold."""
+    with Path(path).open("w", encoding="utf-8") as handle:
+        json.dump({"global_density_threshold": max(0, int(threshold))}, handle, indent=2)
+        handle.write("\n")
