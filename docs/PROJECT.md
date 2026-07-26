@@ -33,9 +33,9 @@ Lens correction is disabled by default. When enabled, a matching source profile 
 
 ## Authoring and guidance
 
-`slots_selection_section.py` is the current slot-authoring workflow. It supports manual polygon entry, baseline row generation, edit, delete, undo, and save. It only changes `parking_slots.json`.
+`slots_selection_section.py` is the current parking-map authoring workflow. It supports manual polygon entry, baseline row generation, edit, delete, undo, a primary camera-space entry point, and save. `S` writes slots to `parking_slots.json` and the entry point to `parking_routes.json`.
 
-Physical entry points are independently maintained in the dashboard's **Guidance** editor. This keeps entry configuration stable while slots are recreated. The normal driver layout is `camera`, which preserves a uniform source-space scale. Custom-layout flags and persisted layout state remain supported for compatibility; they do not alter detection geometry.
+The slot editor's **Entry Point** mode places and refines the primary driver entry marker without changing slots. The dashboard no longer exposes a Guidance button; its legacy editor remains for compatibility with existing advanced configuration. The normal driver layout is `camera`, which preserves a uniform source-space scale. Custom-layout flags and persisted layout state remain supported for compatibility; they do not alter detection geometry.
 
 `roads_selection_section.py` and the road helpers in `routes.py` remain for legacy route authoring and compatibility. The current dashboard guidance workflow does not render or use road routes for its recommendation.
 

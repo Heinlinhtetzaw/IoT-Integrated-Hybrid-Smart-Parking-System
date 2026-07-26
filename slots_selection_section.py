@@ -10,24 +10,35 @@ try:
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from .detection import load_slots, save_slots, slot_points
     from .lens_correction import LensCorrection
+    from .routes import load_entries, load_road_areas, load_routes, save_routes
 except ImportError:
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from detection import load_slots, save_slots, slot_points
     from lens_correction import LensCorrection
+    from routes import load_entries, load_road_areas, load_routes, save_routes
 
 
 BASE_DIR = Path(__file__).resolve().parent
 JSON_PATH = BASE_DIR / "parking_slots.json"
+ROUTES_PATH = BASE_DIR / "parking_routes.json"
 WINDOW_NAME = "Select Parking Slots"
 STYLE_ONE_SIDE = "one-side"
 STYLE_TWO_SIDES = "two-sides"
 MODE_MANUAL = "manual"
 MODE_LINE = "line"
 MODE_EDIT = "edit"
+MODE_ENTRY = "entry"
 CORNER_COLOR = (40, 40, 255)
 ENTRY_COLOR = (238, 210, 68)
+ENTRY_MARKER_COLOR = (0, 210, 255)
 PENDING_COLOR = (0, 190, 255)
 SLOT_COLOR = (70, 220, 110)
+UI_BACKGROUND = (20, 29, 25)
+UI_TEXT = (232, 241, 235)
+UI_MUTED_TEXT = (173, 193, 180)
+UI_ACCENT = (84, 206, 138)
+SIDEBAR_WIDTH = 300
+SIDEBAR_PADDING = 22
 MIN_SLOT_DEPTH = 20
 MAX_SLOT_DEPTH = 260
 DEFAULT_SLOT_DEPTH = 90
@@ -150,6 +161,7 @@ class SlotSelector:
         self.base_image = None
         self.image = None
         self.slots = load_slots(JSON_PATH)
+        self.entries = load_entries(ROUTES_PATH)
         self.points = []
         self.line_points = []
         self.mode = MODE_MANUAL
@@ -163,6 +175,8 @@ class SlotSelector:
         self.slot_drag_origin = None
         self.slot_drag_started = False
         self.slot_drag_source = None
+        self.active_depth_control = None
+        self.entry_drag_active = False
         self.history = []
 
     def open(self):
@@ -179,29 +193,35 @@ class SlotSelector:
 
     def redraw(self):
         self.image = self.base_image.copy()
+        slot_overlay = self.image.copy()
         for index, slot in enumerate(self.slots):
             points = [tuple(point) for point in slot.get("points", [])]
             color = ENTRY_COLOR if index == self.selected_slot_index else SLOT_COLOR
-            thickness = 3 if index == self.selected_slot_index else 2
+            thickness = 2 if index == self.selected_slot_index else 1
             if points:
-                cv2.polylines(self.image, [np.array(points, dtype=np.int32)], True, color, thickness)
+                cv2.polylines(slot_overlay, [np.array(points, dtype=np.int32)], True, color, thickness, cv2.LINE_AA)
                 if index == self.selected_slot_index:
                     for corner in points:
-                        cv2.circle(self.image, corner, 6, CORNER_COLOR, -1, cv2.LINE_AA)
+                        cv2.circle(slot_overlay, corner, 5, CORNER_COLOR, -1, cv2.LINE_AA)
             else:
                 x, y, w, h = slot["x"], slot["y"], slot["w"], slot["h"]
-                cv2.rectangle(self.image, (x, y), (x + w, y + h), color, thickness)
+                cv2.rectangle(slot_overlay, (x, y), (x + w, y + h), color, thickness, cv2.LINE_AA)
+        cv2.addWeighted(slot_overlay, 0.62, self.image, 0.38, 0, self.image)
+        for index, slot in enumerate(self.slots):
+            color = ENTRY_COLOR if index == self.selected_slot_index else SLOT_COLOR
             x, y = slot["x"], slot["y"]
+            label = str(slot["id"])
             cv2.putText(
                 self.image,
-                slot["id"],
-                (x + 4, y + 19),
+                label,
+                (x + 5, y + 17),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
+                0.42,
                 color,
-                2,
+                1,
                 cv2.LINE_AA,
             )
+        self._draw_entry_point()
         for point in self.points:
             cv2.circle(self.image, point, 5, PENDING_COLOR, -1, cv2.LINE_AA)
         for point in self.line_points:
@@ -210,22 +230,123 @@ class SlotSelector:
             cv2.line(self.image, self.line_points[0], self.line_points[1], ENTRY_COLOR, 3, cv2.LINE_AA)
         self._draw_help()
 
+    def _draw_entry_point(self):
+        """Render the primary driver entry point as a labeled yellow point."""
+        if not self.entries:
+            return
+        point = tuple(self.entries[0]["point"])
+        cv2.circle(self.image, point, 6, ENTRY_MARKER_COLOR, -1, cv2.LINE_AA)
+        cv2.putText(
+            self.image,
+            "E1",
+            (point[0] + 10, point[1] - 8),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.42,
+            ENTRY_MARKER_COLOR,
+            1,
+            cv2.LINE_AA,
+        )
+
     def _draw_help(self):
+        """Place editor guidance beside the camera image, never on top of it."""
+        height, width = self.image.shape[:2]
+        camera_image = self.image
+        self.image = np.full((height, width + SIDEBAR_WIDTH, 3), UI_BACKGROUND, dtype=np.uint8)
+        self.image[:, SIDEBAR_WIDTH:] = camera_image
+        cv2.line(self.image, (SIDEBAR_WIDTH - 1, 0), (SIDEBAR_WIDTH - 1, height), (56, 75, 63), 1)
+
+        style_label = "ONE SIDE" if self.parking_style == STYLE_ONE_SIDE else "TWO SIDES"
+        mode_label = {MODE_MANUAL: "MANUAL", MODE_LINE: "SLOT ROW", MODE_EDIT: "EDIT", MODE_ENTRY: "ENTRY POINT"}[self.mode]
+        mode_color = ENTRY_COLOR if self.mode in (MODE_EDIT, MODE_ENTRY) else PENDING_COLOR if self.mode == MODE_MANUAL else UI_ACCENT
+        cv2.putText(self.image, "SLOT EDITOR", (SIDEBAR_PADDING, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        cv2.rectangle(self.image, (SIDEBAR_PADDING, 52), (SIDEBAR_WIDTH - SIDEBAR_PADDING, 84), mode_color, -1, cv2.LINE_AA)
+        cv2.putText(self.image, mode_label, (SIDEBAR_PADDING + 12, 74), cv2.FONT_HERSHEY_SIMPLEX, 0.52, UI_BACKGROUND, 1, cv2.LINE_AA)
+        cv2.putText(self.image, f"{len(self.slots)} slots", (SIDEBAR_PADDING, 116), cv2.FONT_HERSHEY_SIMPLEX, 0.49, UI_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, style_label, (SIDEBAR_PADDING, 142), cv2.FONT_HERSHEY_SIMPLEX, 0.40, UI_ACCENT, 1, cv2.LINE_AA)
+        cv2.line(self.image, (SIDEBAR_PADDING, 161), (SIDEBAR_WIDTH - SIDEBAR_PADDING, 161), (56, 75, 63), 1)
+        self._draw_depth_control("H", "horizontal depth", self.horizontal_line_depth, SIDEBAR_PADDING, 192)
+        self._draw_depth_control("V", "vertical depth", self.vertical_line_depth, SIDEBAR_PADDING, 230)
+        hint_lines = {
+            MODE_MANUAL: ("Click four corners", "around one parking slot"),
+            MODE_LINE: ("Click the first and last", "point of a parking row"),
+            MODE_EDIT: ("Click a slot to select it", "then drag it or a corner"),
+            MODE_ENTRY: ("Click to place or replace E1", "Drag the point to move it", "D/Del removes E1"),
+        }[self.mode]
+        # Keep a generous gap after the depth controls.  A separator line here
+        # can coincide with the vertical slider on shorter camera frames.
+        action_y = min(326, height - 170)
+        cv2.putText(self.image, "CURRENT ACTION", (SIDEBAR_PADDING, action_y), cv2.FONT_HERSHEY_SIMPLEX, 0.36, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        for index, line in enumerate(hint_lines):
+            cv2.putText(self.image, line, (SIDEBAR_PADDING, action_y + 28 + index * 22), cv2.FONT_HERSHEY_SIMPLEX, 0.45, UI_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, "M manual  L row  X edit  E entry", (SIDEBAR_PADDING, height - 70), cv2.FONT_HERSHEY_SIMPLEX, 0.31, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, "1/2 sides  S save  U undo", (SIDEBAR_PADDING, height - 46), cv2.FONT_HERSHEY_SIMPLEX, 0.35, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        delete_label = "D/Del remove entry" if self.mode == MODE_ENTRY else "D/Del delete selected"
+        cv2.putText(self.image, delete_label, (SIDEBAR_PADDING, height - 22), cv2.FONT_HERSHEY_SIMPLEX, 0.35, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+
+    def _draw_legacy_help(self):
         height, width = self.image.shape[:2]
         overlay = self.image.copy()
-        panel_right = min(width - 12, 780)
-        cv2.rectangle(overlay, (12, 12), (panel_right, 74), (14, 22, 18), -1)
-        cv2.addWeighted(overlay, 0.72, self.image, 0.28, 0, self.image)
+        panel_right = min(width - 14, 870)
+        cv2.rectangle(overlay, (14, 14), (panel_right, 86), UI_BACKGROUND, -1)
+        cv2.addWeighted(overlay, 0.82, self.image, 0.18, 0, self.image)
         style_label = "ONE SIDE" if self.parking_style == STYLE_ONE_SIDE else "TWO SIDES"
         mode_label = {MODE_MANUAL: "MANUAL", MODE_LINE: "SLOT ROW", MODE_EDIT: "EDIT"}[self.mode]
-        mode_color = ENTRY_COLOR if self.mode == MODE_EDIT else PENDING_COLOR if self.mode == MODE_MANUAL else ENTRY_COLOR
-        cv2.rectangle(self.image, (24, 24), (132, 54), mode_color, 2, cv2.LINE_AA)
-        cv2.putText(self.image, mode_label, (39, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.58, mode_color, 2, cv2.LINE_AA)
-        depths = f"H {self.horizontal_line_depth}px  V {self.vertical_line_depth}px"
-        cv2.putText(self.image, f"{style_label}  |  {depths}", (150, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (235, 245, 238), 1, cv2.LINE_AA)
-        cv2.putText(self.image, "M manual  L slot row  X edit  1/2 style  U undo  D/Del delete  drag slot or corners", (24, 64), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (185, 205, 190), 1, cv2.LINE_AA)
+        mode_color = ENTRY_COLOR if self.mode == MODE_EDIT else PENDING_COLOR if self.mode == MODE_MANUAL else UI_ACCENT
+        cv2.rectangle(self.image, (26, 27), (128, 53), mode_color, -1, cv2.LINE_AA)
+        cv2.putText(self.image, mode_label, (35, 46), cv2.FONT_HERSHEY_SIMPLEX, 0.46, UI_BACKGROUND, 1, cv2.LINE_AA)
+        cv2.putText(self.image, f"{len(self.slots)} slots  ·  {style_label}", (146, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.48, UI_TEXT, 1, cv2.LINE_AA)
+        self._draw_depth_control("H", "line depth", self.horizontal_line_depth, 26, 66)
+        self._draw_depth_control("V", "line depth", self.vertical_line_depth, 302, 66)
+        hint = {
+            MODE_MANUAL: "Click four corners to create a slot",
+            MODE_LINE: "Click two endpoints to generate a row",
+            MODE_EDIT: "Drag a slot or its corner to adjust it",
+        }[self.mode]
+        cv2.putText(self.image, hint, (575, 74), cv2.FONT_HERSHEY_SIMPLEX, 0.37, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+
+    def _draw_depth_control(self, key, label, value, x, y):
+        """Draw a compact in-canvas replacement for the native trackbars."""
+        track_start, track_end = x, SIDEBAR_WIDTH - SIDEBAR_PADDING
+        ratio = (value - MIN_SLOT_DEPTH) / (MAX_SLOT_DEPTH - MIN_SLOT_DEPTH)
+        handle_x = int(track_start + ratio * (track_end - track_start))
+        cv2.putText(self.image, f"{key}  {label}", (x, y - 13), cv2.FONT_HERSHEY_SIMPLEX, 0.36, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, f"{value}px", (track_end - 42, y - 13), cv2.FONT_HERSHEY_SIMPLEX, 0.36, UI_TEXT, 1, cv2.LINE_AA)
+        cv2.line(self.image, (track_start, y), (track_end, y), (87, 108, 94), 1, cv2.LINE_AA)
+        cv2.line(self.image, (track_start, y), (handle_x, y), UI_ACCENT, 2, cv2.LINE_AA)
+        cv2.circle(self.image, (handle_x, y), 5, UI_ACCENT, -1, cv2.LINE_AA)
+
+    def _depth_control_at(self, x, y):
+        for control, control_y in (("horizontal", 192), ("vertical", 230)):
+            if SIDEBAR_PADDING - 8 <= x <= SIDEBAR_WIDTH - SIDEBAR_PADDING + 8 and control_y - 12 <= y <= control_y + 12:
+                return control
+        return None
+
+    def _set_depth_from_position(self, control, x):
+        ratio = min(1.0, max(0.0, (x - SIDEBAR_PADDING) / (SIDEBAR_WIDTH - 2 * SIDEBAR_PADDING)))
+        value = round(MIN_SLOT_DEPTH + ratio * (MAX_SLOT_DEPTH - MIN_SLOT_DEPTH))
+        if control == "horizontal":
+            self.set_horizontal_line_depth(value)
+        else:
+            self.set_vertical_line_depth(value)
 
     def on_mouse(self, event, x, y, flags, param):
+        if event == cv2.EVENT_LBUTTONDOWN:
+            self.active_depth_control = self._depth_control_at(x, y)
+            if self.active_depth_control:
+                self._set_depth_from_position(self.active_depth_control, x)
+                return
+        if event == cv2.EVENT_MOUSEMOVE and self.active_depth_control and flags & cv2.EVENT_FLAG_LBUTTON:
+            self._set_depth_from_position(self.active_depth_control, x)
+            return
+        if event == cv2.EVENT_LBUTTONUP and self.active_depth_control:
+            self.active_depth_control = None
+            return
+        if x < SIDEBAR_WIDTH:
+            return
+        x -= SIDEBAR_WIDTH
+        if self.mode == MODE_ENTRY:
+            self.handle_entry_mouse(event, x, y, flags)
+            return
         if self.mode == MODE_EDIT:
             self.handle_edit_mouse(event, x, y, flags)
             return
@@ -338,16 +459,23 @@ class SlotSelector:
         self.line_points = []
         self.selected_slot_index = None
         self.redraw()
-        print("All parking slots cleared. Entry points are managed separately in Guidance.")
+        print("All parking slots cleared. The entry point is preserved.")
 
     def save(self):
         self.slots = save_slots(JSON_PATH, self.slots)
-        print(f"Saved {len(self.slots)} slots to {JSON_PATH}")
+        save_routes(
+            ROUTES_PATH,
+            load_routes(ROUTES_PATH),
+            self.entries,
+            load_road_areas(ROUTES_PATH),
+        )
+        print(f"Saved {len(self.slots)} slots and {len(self.entries)} entry point(s).")
 
     def set_mode(self, mode):
         self.mode = mode
         self.points = []
         self.line_points = []
+        self.entry_drag_active = False
         if mode != MODE_EDIT:
             self.selected_slot_index = None
             self.dragged_corner = None
@@ -454,6 +582,34 @@ class SlotSelector:
         self.slots[self.selected_slot_index] = updated
         self.redraw()
 
+    def handle_entry_mouse(self, event, x, y, flags):
+        """Place or move the primary driver entry point in camera coordinates."""
+        if event == cv2.EVENT_LBUTTONDOWN:
+            if self.entries:
+                self.entries[0]["point"] = [x, y]
+            else:
+                self.entries.append({"id": "E1", "point": [x, y]})
+            self.entry_drag_active = True
+            self.redraw()
+            print("Entry point E1 placed. Drag the point to move it, or press D/Del to remove it.")
+            return
+        if event == cv2.EVENT_MOUSEMOVE and self.entry_drag_active and flags & cv2.EVENT_FLAG_LBUTTON:
+            self.entries[0]["point"] = [x, y]
+            self.redraw()
+            return
+        if event == cv2.EVENT_LBUTTONUP:
+            self.entry_drag_active = False
+
+    def delete_entry_point(self):
+        """Remove the primary entry point while preserving any legacy entries."""
+        if not self.entries:
+            print("No entry point is defined.")
+            return
+        removed = self.entries.pop(0)
+        self.entry_drag_active = False
+        self.redraw()
+        print(f"Entry point deleted: {removed.get('id', 'E1')}")
+
     def move_selected_slot(self, x, y):
         if self.dragged_slot_index is None or self.slot_drag_origin is None or self.slot_drag_source is None:
             return
@@ -493,14 +649,9 @@ class SlotSelector:
             return 1
 
         cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
-        cv2.createTrackbar("Horizontal line distance", WINDOW_NAME, self.horizontal_line_depth, MAX_SLOT_DEPTH, self.set_horizontal_line_depth)
-        cv2.createTrackbar("Vertical line distance", WINDOW_NAME, self.vertical_line_depth, MAX_SLOT_DEPTH, self.set_vertical_line_depth)
-        if hasattr(cv2, "setTrackbarMin"):
-            cv2.setTrackbarMin("Horizontal line distance", WINDOW_NAME, MIN_SLOT_DEPTH)
-            cv2.setTrackbarMin("Vertical line distance", WINDOW_NAME, MIN_SLOT_DEPTH)
         cv2.setMouseCallback(WINDOW_NAME, self.on_mouse)
-        print(f"Click four corners in manual mode or press L for slot-row generation ({self.lens_correction.status_label}).")
-        print("M manual | L slot row | X edit | 1 one-side | 2 two-sides | S save | U undo | D/Del delete | Q/Esc quit")
+        print(f"Click four corners in manual mode, press L for slot-row generation, or E to define the entry point ({self.lens_correction.status_label}).")
+        print("M manual | L slot row | X edit | E entry point | 1 one-side | 2 two-sides | S save | U undo | D/Del delete | Q/Esc quit")
 
         try:
             while True:
@@ -517,6 +668,8 @@ class SlotSelector:
                     self.set_mode(MODE_LINE)
                 elif key == ord("x"):
                     self.set_mode(MODE_EDIT)
+                elif key == ord("e"):
+                    self.set_mode(MODE_ENTRY)
                 elif key == ord("1"):
                     self.parking_style = STYLE_ONE_SIDE
                     self.redraw()
@@ -528,7 +681,10 @@ class SlotSelector:
                 elif key in (ord("u"), 8):
                     self.undo()
                 elif is_delete_key(raw_key, key):
-                    self.delete_selected_slot()
+                    if self.mode == MODE_ENTRY:
+                        self.delete_entry_point()
+                    else:
+                        self.delete_selected_slot()
                 elif key in (ord("+"), ord("=")):
                     self.edit_selected_slot(along_scale=EDIT_SCALE_STEP)
                 elif key in (ord("-"), ord("_")):

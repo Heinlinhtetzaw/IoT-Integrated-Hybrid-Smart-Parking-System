@@ -376,15 +376,14 @@ class DashboardRenderer:
         button_top = top + 41
         button_left = left + 12
         button_right = right - 12
-        third = (button_right - button_left - gap * 2) // 3
-        self._button(canvas, ACTION_START, "START", (button_left, button_top, button_left + third, button_top + 30))
+        half = (button_right - button_left - gap) // 2
+        self._button(canvas, ACTION_START, "START", (button_left, button_top, button_left + half, button_top + 30))
         self._button(
             canvas,
             ACTION_SELECT,
             "SLOTS",
-            (button_left + third + gap, button_top, button_left + third * 2 + gap, button_top + 30),
+            (button_left + half + gap, button_top, button_right, button_top + 30),
         )
-        self._button(canvas, ACTION_GUIDANCE_EDITOR, "GUIDANCE", (button_left + (third + gap) * 2, button_top, button_right, button_top + 30), CYAN)
         mode_right = right - 102
         self._button(
             canvas,

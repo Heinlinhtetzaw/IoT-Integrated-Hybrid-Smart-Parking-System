@@ -1,8 +1,11 @@
 import unittest
 
+import cv2
+
 from slots_selection_section import (
     STYLE_ONE_SIDE,
     STYLE_TWO_SIDES,
+    SlotSelector,
     generate_line_slots,
     is_delete_key,
     scale_slot,
@@ -76,6 +79,33 @@ class SlotLineGenerationTests(unittest.TestCase):
 
         self.assertEqual(moved["points"], [[17, 15], [67, 15], [67, 55], [17, 55]])
         self.assertEqual((moved["x"], moved["y"], moved["w"], moved["h"]), (17, 15, 50, 40))
+
+    def test_entry_mode_places_and_drags_the_primary_entry_point(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.entries = []
+        selector.entry_drag_active = False
+        selector.redraw = lambda: None
+
+        selector.handle_entry_mouse(cv2.EVENT_LBUTTONDOWN, 120, 85, 0)
+        selector.handle_entry_mouse(cv2.EVENT_MOUSEMOVE, 145, 110, cv2.EVENT_FLAG_LBUTTON)
+        selector.handle_entry_mouse(cv2.EVENT_LBUTTONUP, 145, 110, 0)
+
+        self.assertEqual(selector.entries, [{"id": "E1", "point": [145, 110]}])
+        self.assertFalse(selector.entry_drag_active)
+
+    def test_entry_mode_can_remove_the_primary_entry_point(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.entries = [
+            {"id": "E1", "point": [120, 85]},
+            {"id": "legacy-entry", "point": [200, 140]},
+        ]
+        selector.entry_drag_active = True
+        selector.redraw = lambda: None
+
+        selector.delete_entry_point()
+
+        self.assertEqual(selector.entries, [{"id": "legacy-entry", "point": [200, 140]}])
+        self.assertFalse(selector.entry_drag_active)
 
 if __name__ == "__main__":
     unittest.main()
