@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from calibration import TraditionalCalibration
+from calibration import TraditionalCalibration, load_global_threshold, save_global_threshold
 from detection import TraditionalDetectionEngine, YOLODetectionEngine, normalize_slots
 
 
@@ -95,19 +96,56 @@ class FourPointRoiTests(unittest.TestCase):
         self.assertEqual(result["score"], 1)
         self.assertTrue(result["occupied"])
 
-    def test_traditional_calibration_applies_a_separated_per_slot_threshold(self):
+    def test_traditional_calibration_accepts_different_empty_and_occupied_slots(self):
         calibration = TraditionalCalibration(frames_per_capture=2)
         calibration.start_capture("empty", ["P1"])
-        calibration.ingest([{"slot_id": "P1", "score": 100}])
-        calibration.ingest([{"slot_id": "P1", "score": 120}])
-        calibration.start_capture("occupied", ["P1"])
-        calibration.ingest([{"slot_id": "P1", "score": 300}])
-        calibration.ingest([{"slot_id": "P1", "score": 320}])
-        slots = [{"id": "P1", "x": 0, "y": 0, "w": 10, "h": 10}]
+        calibration.ingest([{"slot_id": "P1", "normalized_score": 100, "score": 100}])
+        calibration.ingest([{"slot_id": "P1", "normalized_score": 120, "score": 120}])
+        calibration.start_capture("occupied", ["P2"])
+        calibration.ingest([{"slot_id": "P2", "normalized_score": 300, "score": 300}])
+        calibration.ingest([{"slot_id": "P2", "normalized_score": 320, "score": 320}])
 
-        self.assertEqual(calibration.apply(slots), ["P1"])
-        self.assertEqual(slots[0]["traditional_threshold"], 210)
-        self.assertEqual(calibration.global_suggestion(slots), 210)
+        self.assertEqual(calibration.global_suggestion(), 210)
+        self.assertEqual(calibration.sample_summary(), {
+            "empty": {"slots": 1, "frames": 2},
+            "occupied": {"slots": 1, "frames": 2},
+        })
+
+    def test_traditional_detection_uses_roi_normalized_density(self):
+        threshold = np.zeros((40, 40), dtype=np.uint8)
+        threshold[2:12, 2:12] = 255
+        slots = [
+            {"id": "small", "x": 2, "y": 2, "w": 10, "h": 10},
+            {"id": "large", "x": 2, "y": 2, "w": 20, "h": 20},
+        ]
+
+        with patch("detection.cv2.adaptiveThreshold", return_value=threshold):
+            results = TraditionalDetectionEngine(threshold_pixel=9000).detect(
+                np.zeros((40, 40, 3), dtype=np.uint8), slots
+            )
+
+        self.assertEqual(results[0]["normalized_score"], 10000)
+        self.assertEqual(results[1]["normalized_score"], 2500)
+        self.assertTrue(results[0]["occupied"])
+        self.assertFalse(results[1]["occupied"])
+
+    def test_global_threshold_persistence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "traditional_calibration.json"
+            self.assertIsNone(load_global_threshold(path))
+            save_global_threshold(path, 275)
+            self.assertEqual(load_global_threshold(path), 275)
+
+    def test_new_global_calibration_session_discards_previous_evidence(self):
+        calibration = TraditionalCalibration(frames_per_capture=1)
+        calibration.start_capture("empty", ["P1"])
+        calibration.ingest([{"slot_id": "P1", "normalized_score": 100, "score": 100}])
+        calibration.reset()
+
+        self.assertEqual(calibration.sample_summary(), {
+            "empty": {"slots": 0, "frames": 0},
+            "occupied": {"slots": 0, "frames": 0},
+        })
 
     def test_yolo_runs_once_on_the_full_frame_and_assigns_boxes_to_slots(self):
         frame = np.zeros((120, 160, 3), dtype=np.uint8)
