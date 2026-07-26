@@ -434,7 +434,8 @@ class DashboardRenderer:
             "SLOTS",
             (button_left + half + gap, button_top, button_right, button_top + 30),
         )
-        mode_right = right - 102
+        control_width = button_right - button_left
+        mode_right = button_left + int(control_width * 0.65)
         self._button(
             canvas,
             ACTION_MODE,

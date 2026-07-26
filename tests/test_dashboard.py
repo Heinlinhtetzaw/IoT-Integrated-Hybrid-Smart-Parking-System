@@ -68,6 +68,7 @@ class DashboardControlTests(unittest.TestCase):
 
         self.assertNotIn("switch_driver_layout", renderer.buttons)
         self.assertIn("input_driver_alignment", renderer.buttons)
+        self.assertNotIn("toggle_driver_entry_marker", renderer.buttons)
         self.assertNotIn(ACTION_GUIDANCE_EDITOR, renderer.buttons)
 
     def test_ai_mode_hides_traditional_threshold_controls(self):

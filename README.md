@@ -62,7 +62,7 @@ Click **Select Slots** in the dashboard, or launch the selector directly:
 python slots_selection_section.py
 ```
 
-The selector loads the chosen source's first frame. It writes slot data to `parking_slots.json` and the primary entry point to `parking_routes.json`.
+The selector loads the chosen source's first frame. It writes slot data to `parking_slots.json` and the primary entry point to `parking_routes.json`. Its enlarged left-side controls use the same layout for USB cameras and loaded videos, so the mode, depth sliders, and keyboard reference remain readable with high-resolution camera feeds.
 
 - `M`: manual mode; click four slot corners in either winding order.
 - `L`: row-generator mode; click a baseline, then choose the number of spaces.
@@ -82,7 +82,7 @@ Slots are tied to the camera's effective resolution, mounting angle, and lens-co
 
 Set the primary physical entry point in **Entry Point** mode while authoring slots. The driver window is view-only and recommends the nearest confirmed available slot from that camera-space marker.
 
-The dashboard no longer displays a Guidance button. The `V` shortcut opens the legacy Guidance editor for compatible advanced configurations; use the slot editor for normal setup. The `I` shortcut cycles entries when a legacy configuration contains more than one entry.
+The dashboard no longer displays a Guidance button. The `V` shortcut opens the legacy Guidance editor for compatible advanced configurations; use the slot editor for normal setup. The `I` shortcut cycles entries when a legacy configuration contains more than one entry. The driver display always uses the physical driveway position selected in the slot editor.
 
 The default `--driver-layout camera` view uses source-space geometry. `--driver-layout custom`, `--driver-snap-to-grid`, and `--driver-grid-size` remain supported for saved legacy/custom display layouts. The `ALIGN` dashboard control only affects display grouping of nearly aligned slot edges; it never changes detection ROIs.
 
