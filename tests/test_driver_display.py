@@ -314,7 +314,17 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertEqual(polygon[3][0], polygon[0][0])
         self.assertFalse(renderer.reposition_slot("P1", 500, 300))
 
-    def test_camera_layout_snaps_nearby_edges_within_ten_source_pixels(self):
+        nearby_slots = [
+            {"id": "P3", "x": 100, "y": 50, "w": 100, "h": 90},
+            {"id": "P4", "x": 202, "y": 57, "w": 100, "h": 90},
+        ]
+        renderer.render(nearby_slots, [], True, frame)
+        third = renderer.slot_polygons["P3"]
+        fourth = renderer.slot_polygons["P4"]
+        self.assertEqual(third[0][1], fourth[0][1])
+        self.assertEqual(third[1][0], fourth[0][0])
+
+    def test_camera_layout_rectifies_slot_polygon_and_disables_dragging(self):
         slots = [
             {
                 "id": "P1",
@@ -345,16 +355,6 @@ class DriverDisplayGridTests(unittest.TestCase):
         self.assertTrue(np.allclose(first[2] - first[1], second[2] - second[1], atol=1))
         self.assertAlmostEqual(expected_scale, 0.995, places=3)
 
-        nearby_slots = [
-            {"id": "P3", "x": 100, "y": 50, "w": 100, "h": 90},
-            {"id": "P4", "x": 202, "y": 57, "w": 100, "h": 90},
-        ]
-        renderer.render(nearby_slots, [], True, frame)
-        third = renderer.slot_polygons["P3"]
-        fourth = renderer.slot_polygons["P4"]
-        self.assertEqual(third[0][1], fourth[0][1])
-        self.assertEqual(third[1][0], fourth[0][0])
-
     def test_camera_layout_fits_slots_that_extend_past_the_camera_frame(self):
         slots = [
             {"id": "P1", "x": 20, "y": 90, "w": 34, "h": 70},
@@ -371,21 +371,6 @@ class DriverDisplayGridTests(unittest.TestCase):
             self.assertGreaterEqual(polygon[:, 1].min(), top + CAMERA_MAP_PADDING)
             self.assertLessEqual(polygon[:, 0].max(), right - CAMERA_MAP_PADDING)
             self.assertLessEqual(polygon[:, 1].max(), bottom - CAMERA_MAP_PADDING)
-
-    def test_camera_layout_alignment_threshold_can_be_adjusted(self):
-        slots = [
-            {"id": "P1", "x": 100, "y": 50, "w": 100, "h": 90},
-            {"id": "P2", "x": 202, "y": 75, "w": 100, "h": 90},
-        ]
-        frame = np.zeros((400, 800, 3), dtype=np.uint8)
-        renderer = DriverDisplayRenderer(width=900, height=600, layout_mode="camera")
-
-        renderer.render(slots, [], True, frame)
-        self.assertNotEqual(renderer.slot_polygons["P1"][0][1], renderer.slot_polygons["P2"][0][1])
-
-        renderer.set_alignment_threshold(30)
-        renderer.render(slots, [], True, frame)
-        self.assertEqual(renderer.slot_polygons["P1"][0][1], renderer.slot_polygons["P2"][0][1])
 
     def test_camera_layout_excludes_video_and_vehicle_overlays(self):
         frame = np.full((400, 800, 3), (17, 89, 203), dtype=np.uint8)

@@ -1,31 +1,52 @@
-# Smart Parking Management system
+# Smart Parking Management System: Project Notes
 
 ## Overview
 
-This project is a Python/OpenCV desktop application that monitors parking-slot occupancy from a USB camera or local video. It presents an administrator dashboard with live video, slot status, occupancy statistics, recent events, FPS, and detection-engine state. A separate driver display recommends the nearest confirmed available slot.
+This Python/OpenCV desktop application monitors parking-slot occupancy from a USB camera or local video. The administrator dashboard shows live video, slot state, occupancy statistics, recent events, FPS, and detector status. An optional driver display recommends a confirmed available slot from the currently selected entry point.
 
-See the root [README](../README.md) for installation, command-line examples, and user controls.
-See [USB Webcam Usage](USB_WEBCAM.md) for the USB-camera setup and runtime details.
+For installation and operator instructions, see the root [README](../README.md). For camera behavior, see [USB Webcam Usage](USB_WEBCAM.md).
 
-## Architecture
+## Runtime architecture
 
-The application starts in `main.py`, which parses command-line options and owns the monitoring loop. Each frame follows this path:
+`main.py` owns command-line parsing, the OpenCV event loop, and the coordination between components.
 
-1. `camera.py` opens a webcam index or resolves a local video path.
-2. When enabled and calibrated for the active source, `lens_correction.py` undistorts the frame before `detection.py` evaluates configured four-point ROIs using either pixel-density detection or full-frame YOLO vehicle detection.
-3. `analytics.py` smooths transient results, records enter/leave events, and calculates occupancy, durations, and usage.
-4. `dashboard.py` renders the administrator view and Guidance editor for entry points; `driver_display.py` recommends an available space from the active entry on a camera-scaled map.
+1. `camera.py` parses a webcam index or video path and opens the source.
+2. `lens_correction.py` optionally corrects each frame before downstream work.
+3. `detection.py` evaluates four-point slot ROIs using Traditional thresholding or full-frame YOLO detection.
+4. `analytics.py` smooths state changes and records parking events and duration.
+5. `dashboard.py` renders the administrator dashboard and source-space Guidance editor.
+6. `driver_display.py` renders the optional driver-facing map and chooses the nearest available slot using direct camera-space distance from the active entry.
 
-`slots_selection_section.py` pauses monitoring and lets an operator create four-point parking-slot ROIs manually or from a generated one-side/two-sides parking-row layout. Entry points are authored independently in the dashboard Guidance editor and stored in `parking_routes.json`. The driver display recommends the nearest available slot from the active entry point without rendering or relying on a road network. The resulting slot IDs, ROI points, and compatibility bounding boxes are persisted in `parking_slots.json`. The YOLO model defaults to `besttc.pt` from the repository root when present, otherwise `yolov8n.pt`; `--model` can override the weights file. AI detection runs once per frame before assigning detected vehicles to slot polygons.
+`parking_slots.json` is the detection source of truth. New slots include ordered polygon `points` and derived `x`, `y`, `w`, and `h` bounds; rectangle-only legacy entries still load. `parking_routes.json` stores named entry points and can hold legacy route data. Saving from the Guidance editor writes the current entries and removes legacy routes. `driver_layout.json` stores driver-display layout state.
 
-## Runtime Configuration
+## Detection and models
 
-The default source is USB camera index `1`; pass `--source 0` or a video path to override it. `--threshold` controls traditional detection, while `--smoothing-frames` controls the number of consistent frames required before a state change. Driver window size and entrance orientation are configurable with `--driver-width`, `--driver-height`, and `--driver-entry` (`bottom`, `top`, `left`, or `right`). Press `E` then click the driver map to save a precise entrance point; it overrides the side midpoint and is suitable for angled camera views. Use `--no-driver-display` for dashboard-only operation and `--driver-fullscreen` for an entry monitor.
+Traditional detection uses adaptive thresholding and counts white pixels within the clipped slot polygon. YOLO runs once on the frame and assigns supported vehicle detections to slots by polygon center/overlap tests.
 
-Slot ROI coordinates are tied to the source resolution, camera angle, and whether lens correction is enabled. Re-run the selector after changing any of these. Video files loop automatically during monitoring. Lens correction is disabled by default and uses profiles in `lens_calibration.json`, keyed by source (for example `camera:1`).
+At startup, AI mode prefers root-level `besttc.pt` when it exists and otherwise uses `yolov8n.pt`. The `--model` option overrides that selection. Selecting **Load Video** in the dashboard switches the AI engine to `bestvd.pt`; the application reports AI offline if that weights file is absent.
 
-The driver display defaults to a camera-proportional miniature layout, so slots and entry points use one uniform source scale without video or detector-box overlays. For a readable driver view, it renders axis-aligned rectangles with median dimensions per orientation and groups nearby source slot edges using the `ALIGN` control in the admin dashboard; the 0-80 pixel setting does not alter the saved detection ROIs. Slot shape corrections are made in `slots_selection_section.py` with Edit mode rather than by moving display-only bays. The dashboard Guidance editor owns physical entry points.
+## Sources and calibration
 
-## Development Notes
+The default source is OpenCV webcam index `1`. Numeric sources are opened as cameras; other values are resolved as paths from the working directory, project root, and `data/`. Video files loop automatically.
 
-Keep UI rendering and camera access isolated from detection and analytics so non-UI behavior remains testable. Add durable architectural decisions as numbered records in [`docs/adr/`](adr/), following the guidance in [AGENTS.md](../AGENTS.md). Avoid committing generated caches, credentials, camera footage, or unnecessary model files.
+Lens correction is disabled by default. When enabled, a matching source profile from `lens_calibration.json` is used; otherwise the correction component falls back to its 120-degree preset. Slot coordinates must be recreated or adjusted after changing source, resolution, mounting geometry, or correction state.
+
+## Authoring and guidance
+
+`slots_selection_section.py` is the current slot-authoring workflow. It supports manual polygon entry, baseline row generation, edit, delete, undo, and save. It only changes `parking_slots.json`.
+
+Physical entry points are independently maintained in the dashboard's **Guidance** editor. This keeps entry configuration stable while slots are recreated. The normal driver layout is `camera`, which preserves a uniform source-space scale. Custom-layout flags and persisted layout state remain supported for compatibility; they do not alter detection geometry.
+
+`roads_selection_section.py` and the road helpers in `routes.py` remain for legacy route authoring and compatibility. The current dashboard guidance workflow does not render or use road routes for its recommendation.
+
+## Development notes
+
+Keep camera/UI code separate from deterministic detection, geometry, persistence, and analytics logic. Maintain the package/direct-script import fallback in entry modules. Use `pathlib.Path` for repository-relative paths and `unittest` for new testable behavior.
+
+Run the relevant UI flow after changes, then run:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Read [`AGENTS.md`](../AGENTS.md) before repository changes. Record durable architectural changes as new numbered ADRs in [`docs/adr/`](adr/); do not rewrite an accepted decision.

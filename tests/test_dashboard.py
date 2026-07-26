@@ -11,7 +11,6 @@ from dashboard import (
     ACTION_EDITOR_CAMERA,
     ACTION_EDITOR_ENTRY,
     ACTION_EDITOR_SAVE,
-    ACTION_DRIVER_ALIGNMENT,
     ACTION_MODEL,
     ACTION_THRESHOLD,
     ACTION_THRESHOLD_DOWN,
@@ -22,17 +21,13 @@ from dashboard import (
 
 class _AnalyticsStub:
     events = []
-    usage_counts = {}
 
     def duration_label(self, _slot_id):
         return "00:00"
 
-    def heat_ratio(self, _slot_id):
-        return 0.0
-
 
 class DashboardControlTests(unittest.TestCase):
-    def test_heat_map_includes_all_40_configured_slots(self):
+    def test_slot_status_map_includes_all_40_configured_slots(self):
         renderer = DashboardRenderer(width=1100, height=700)
         slots = [{"id": f"P{index}", "x": 0, "y": 0, "w": 10, "h": 10} for index in range(1, 41)]
         results = [{"slot_id": slot["id"], "occupied": False} for slot in slots]
@@ -49,7 +44,7 @@ class DashboardControlTests(unittest.TestCase):
             camera_running=False,
         )
 
-        self.assertEqual(renderer.heat_map_slot_ids, [slot["id"] for slot in slots])
+        self.assertEqual(renderer.slot_status_map_ids, [slot["id"] for slot in slots])
 
     def test_driver_layout_switch_is_not_in_admin_controls(self):
         renderer = DashboardRenderer()
@@ -66,7 +61,7 @@ class DashboardControlTests(unittest.TestCase):
         )
 
         self.assertNotIn("switch_driver_layout", renderer.buttons)
-        self.assertIn(ACTION_DRIVER_ALIGNMENT, renderer.buttons)
+        self.assertIn("input_driver_alignment", renderer.buttons)
 
     def test_ai_mode_hides_traditional_threshold_controls(self):
         renderer = DashboardRenderer()

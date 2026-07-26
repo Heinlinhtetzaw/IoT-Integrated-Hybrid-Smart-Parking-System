@@ -14,7 +14,6 @@ class ParkingAnalytics:
         self.candidate_status = {}
         self.candidate_counts = {}
         self.occupied_since = {}
-        self.usage_counts = {}
         self.events = []
 
     def reset_slots(self, slots):
@@ -30,7 +29,6 @@ class ParkingAnalytics:
         self.occupied_since = {
             key: value for key, value in self.occupied_since.items() if key in valid_set
         }
-        self.usage_counts = {key: self.usage_counts.get(key, 0) for key in valid_ids}
 
     def process(self, raw_results):
         now = datetime.now()
@@ -80,7 +78,6 @@ class ParkingAnalytics:
     def _record_transition(self, timestamp, current_id, occupied):
         if occupied:
             self.occupied_since[current_id] = timestamp
-            self.usage_counts[current_id] = self.usage_counts.get(current_id, 0) + 1
             message = f"Vehicle entered {current_id}"
         else:
             self.occupied_since.pop(current_id, None)
@@ -102,9 +99,3 @@ class ParkingAnalytics:
         if hours:
             return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
         return f"{minutes:02d}:{seconds:02d}"
-
-    def heat_ratio(self, current_id):
-        maximum = max(self.usage_counts.values(), default=0)
-        if maximum == 0:
-            return 0.0
-        return self.usage_counts.get(current_id, 0) / maximum

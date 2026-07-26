@@ -114,7 +114,7 @@ class DashboardRenderer:
         self.event_count = 0
         self.visible_event_rows = 3
         self.visible_events = []
-        self.heat_map_slot_ids = []
+        self.slot_status_map_ids = []
         self._last_event_token = None
 
     def render(
@@ -179,7 +179,7 @@ class DashboardRenderer:
             preview_bottom,
             details_bottom,
         )
-        self._draw_heat_map(
+        self._draw_slot_status_map(
             canvas,
             slots,
             results,
@@ -448,14 +448,14 @@ class DashboardRenderer:
         text_y = y1 + (y2 - y1 + text_size[1]) // 2
         _put_text(canvas, label, (text_x, text_y), scale, color, 1)
 
-    def _draw_heat_map(self, canvas, slots, results, analytics, left, right, top, bottom):
-        _put_text(canvas, "USAGE HEAT MAP", (left + 12, top + 27), 0.47, TEXT, 1)
-        self.heat_map_slot_ids = []
+    def _draw_slot_status_map(self, canvas, slots, results, analytics, left, right, top, bottom):
+        _put_text(canvas, "LIVE SLOT STATUS", (left + 12, top + 27), 0.47, TEXT, 1)
+        self.slot_status_map_ids = []
         if not slots:
             _put_text(canvas, "No parking slots selected", (left + 12, top + 62), 0.44, MUTED, 1)
             return
 
-        status_by_id = {result["slot_id"]: result["occupied"] for result in results}
+        result_by_id = {result["slot_id"]: result for result in results}
         max_rows = max(1, min(5, (bottom - top - 52) // 24))
         columns = max(1, math.ceil(len(slots) / max_rows))
         content_width = max(1, right - left - 28)
@@ -470,19 +470,18 @@ class DashboardRenderer:
             current_id = slot_id(slot, index)
             x = int(left + 16 + column * cell_width)
             y = top + 59 + row * 24
-            ratio = analytics.heat_ratio(current_id)
-            color = RED if ratio >= 0.67 else AMBER if ratio >= 0.34 else GREEN
-            if analytics.usage_counts.get(current_id, 0) == 0:
-                color = (85, 92, 96)
+            result = result_by_id.get(current_id, {})
+            color = RED if result.get("occupied", False) else GREEN
+            if result.get("stabilizing", False):
+                color = AMBER
             cv2.circle(canvas, (x, y - 4), marker_radius, color, -1, cv2.LINE_AA)
-            text_color = RED if status_by_id.get(current_id, False) else TEXT
-            _put_text(canvas, _truncate(current_id, 7), (x + marker_radius + 6, y), label_scale, text_color, 1)
-            self.heat_map_slot_ids.append(current_id)
+            _put_text(canvas, _truncate(current_id, 7), (x + marker_radius + 6, y), label_scale, TEXT, 1)
+            self.slot_status_map_ids.append(current_id)
 
         legend_y = bottom - 13
-        _put_text(canvas, "LOW", (left + 13, legend_y), 0.32, GREEN, 1)
-        _put_text(canvas, "MED", (left + 57, legend_y), 0.32, AMBER, 1)
-        _put_text(canvas, "HIGH", (left + 105, legend_y), 0.32, RED, 1)
+        _put_text(canvas, "AVAILABLE", (left + 13, legend_y), 0.32, GREEN, 1)
+        _put_text(canvas, "CHECKING", (left + 88, legend_y), 0.32, AMBER, 1)
+        _put_text(canvas, "OCCUPIED", (left + 157, legend_y), 0.32, RED, 1)
 
     def _draw_footer(self, canvas, events, fps, left, right, top):
         _put_text(canvas, "RECENT EVENTS", (left + 12, top + 25), 0.44, TEXT, 1)

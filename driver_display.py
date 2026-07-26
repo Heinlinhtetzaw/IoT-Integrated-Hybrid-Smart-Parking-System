@@ -126,7 +126,7 @@ class DriverDisplayRenderer:
         return max(0.0, min(float(MAX_DISPLAY_ALIGNMENT_THRESHOLD), float(value)))
 
     def set_alignment_threshold(self, value):
-        """Set the driver-only source-edge alignment tolerance in pixels."""
+        """Set the administrator-configured source-edge alignment tolerance."""
         self.alignment_threshold = self._clamp_alignment_threshold(value)
 
     def set_entries(self, entries):
@@ -193,8 +193,7 @@ class DriverDisplayRenderer:
         _put_text(canvas, summary, (self.width - 42 - size[0], 64), summary_scale, summary_color, 2)
         cv2.line(canvas, (42, 88), (self.width - 42, 88), MAP_LINE, 1, cv2.LINE_AA)
         if self.layout_mode == "camera":
-            alignment = int(round(self.alignment_threshold))
-            _put_text(canvas, f"MINIATURE PARKING LAYOUT  |  ALIGN {alignment}px", (42, 102), 0.38, MUTED, 1)
+            _put_text(canvas, "MINIATURE PARKING LAYOUT", (42, 102), 0.38, MUTED, 1)
         elif self.snap_to_grid:
             _put_text(canvas, f"CUSTOM GRID {self.grid_size}px", (42, 102), 0.38, MUTED, 1)
         else:
@@ -380,23 +379,6 @@ class DriverDisplayRenderer:
             "vertical" if current_shape == "horizontal" else "horizontal",
         )
 
-    @staticmethod
-    def _snap_nearby_edges(values, threshold):
-        """Return shared display edges for source coordinates within tolerance."""
-        groups = []
-        for value in sorted(float(value) for value in values):
-            if groups and abs(value - (sum(groups[-1]) / len(groups[-1]))) <= threshold:
-                groups[-1].append(value)
-            else:
-                groups.append([value])
-
-        snapped = {}
-        for group in groups:
-            aligned_value = sum(group) / len(group)
-            for value in group:
-                snapped[value] = aligned_value
-        return snapped
-
     def _driver_display_bounds(self, slots):
         """Render consistently sized rectangles without changing detection ROIs."""
         bounds_by_id = {}
@@ -432,18 +414,29 @@ class DriverDisplayRenderer:
 
         x_edges = [edge for left, _, right, _ in normalized_bounds.values() for edge in (left, right)]
         y_edges = [edge for _, top, _, bottom in normalized_bounds.values() for edge in (top, bottom)]
-
         snapped_x = self._snap_nearby_edges(x_edges, self.alignment_threshold)
         snapped_y = self._snap_nearby_edges(y_edges, self.alignment_threshold)
         return {
-            current_id: (
-                snapped_x[left],
-                snapped_y[top],
-                snapped_x[right],
-                snapped_y[bottom],
-            )
+            current_id: (snapped_x[left], snapped_y[top], snapped_x[right], snapped_y[bottom])
             for current_id, (left, top, right, bottom) in normalized_bounds.items()
         }
+
+    @staticmethod
+    def _snap_nearby_edges(values, threshold):
+        """Return shared display edges for source coordinates within tolerance."""
+        groups = []
+        for value in sorted(float(value) for value in values):
+            if groups and abs(value - (sum(groups[-1]) / len(groups[-1]))) <= threshold:
+                groups[-1].append(value)
+            else:
+                groups.append([value])
+
+        snapped = {}
+        for group in groups:
+            aligned_value = sum(group) / len(group)
+            for value in group:
+                snapped[value] = aligned_value
+        return snapped
 
     def _build_camera_miniature_layout(self, slots):
         """Render an aligned rectangle-only miniature of the source parking layout."""

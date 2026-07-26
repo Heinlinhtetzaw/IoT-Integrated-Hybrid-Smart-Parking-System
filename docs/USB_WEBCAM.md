@@ -6,7 +6,7 @@ The application can use a USB webcam as its live parking-camera source. Webcam s
 
 ## Start the application
 
-The configured default is webcam index `1`, assigned to the Camo virtual camera on this workstation. The built-in laptop camera is typically index `0`:
+The configured default is OpenCV webcam index `1`. It was assigned to the Camo virtual camera on the original workstation; camera indexes are device- and machine-specific. A built-in laptop camera is commonly index `0`:
 
 ```powershell
 python main.py --autostart
@@ -18,7 +18,7 @@ To choose a specific camera, pass its Windows/OpenCV camera index:
 # Built-in camera in a typical two-camera setup
 python main.py --source 0 --autostart
 
-# External USB webcam in the project's default setup
+# Camera at the project's default index
 python main.py --source 1 --autostart
 ```
 
@@ -26,7 +26,7 @@ Without `--autostart`, open the dashboard first and select **Start Camera**. The
 
 ## Switch sources in the dashboard
 
-Click the active source selector in the dashboard header to open its dropdown. Choose **Camera 1** or **Camera 2** to switch directly to that OpenCV camera index, or choose **Load Video** to select a local video file. The current source is released before the newly selected one opens. Video files loop during monitoring.
+Click the active source selector in the dashboard header to open its dropdown. Choose **Camera 1** or **Camera 2** to switch directly to that OpenCV camera index, or choose **Load Video** to select a local video file. The current source is released before the newly selected one opens. Video files loop during monitoring. Loading video through the dashboard also selects `bestvd.pt` for AI mode; switch the model or provide that file before using AI detection.
 
 ## How the source is opened
 
@@ -42,7 +42,7 @@ The requested resolution is not guaranteed: the camera driver may provide its cl
 
 ## Optional wide-angle lens correction
 
-Correction is disabled unless `--undistort` is passed or the dashboard lens toggle is enabled. It requires a separate checkerboard calibration profile for every camera index. Prefer `calibrate_live_fisheye.py --source 2 --corners 9x6` to collect varied live checkerboard views and save a profile in `lens_calibration.json` under a key such as `camera:2`. The correction is applied both to the live view and the slot selector. Recreate slots after enabling or disabling correction, changing cameras, or changing capture resolution.
+Correction is disabled unless `--undistort` is passed or the dashboard lens toggle is enabled. A separate checkerboard profile is recommended for every camera index; when enabled without a matching profile, the application uses its 120-degree preset. Prefer `calibrate_live_fisheye.py --source 2 --corners 9x6` to collect varied live checkerboard views and save a profile in `lens_calibration.json` under a key such as `camera:2`. The correction is applied both to the live view and the slot selector. Recreate slots after enabling or disabling correction, changing cameras, or changing capture resolution.
 
 ## Runtime flow
 
