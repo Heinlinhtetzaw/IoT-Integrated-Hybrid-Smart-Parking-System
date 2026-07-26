@@ -13,6 +13,11 @@ from dashboard import (
     ACTION_EDITOR_SAVE,
     ACTION_GUIDANCE_EDITOR,
     ACTION_MODEL,
+    ACTION_APPLY_CALIBRATION,
+    ACTION_CALIBRATE_EMPTY,
+    ACTION_CALIBRATE_OCCUPIED,
+    ACTION_CANCEL_CALIBRATION,
+    ACTION_CONFIRM_CALIBRATION,
     ACTION_THRESHOLD,
     ACTION_THRESHOLD_DOWN,
     ACTION_THRESHOLD_UP,
@@ -85,6 +90,46 @@ class DashboardControlTests(unittest.TestCase):
         self.assertNotIn(ACTION_THRESHOLD, renderer.buttons)
         self.assertNotIn(ACTION_THRESHOLD_DOWN, renderer.buttons)
         self.assertNotIn(ACTION_THRESHOLD_UP, renderer.buttons)
+        self.assertNotIn(ACTION_CALIBRATE_EMPTY, renderer.buttons)
+        self.assertNotIn(ACTION_CALIBRATE_OCCUPIED, renderer.buttons)
+        self.assertNotIn(ACTION_APPLY_CALIBRATION, renderer.buttons)
+
+    def test_calibration_recommendation_is_visible_on_the_apply_control(self):
+        renderer = DashboardRenderer(width=900, height=620)
+        renderer.render(
+            None, [], [], _AnalyticsStub(), "Traditional", 210, 0, "Camera 1", False,
+            calibration_recommendation=210,
+        )
+
+        canvas = renderer.render(
+            None, [], [], _AnalyticsStub(), "Traditional", 210, 0, "Camera 1", False,
+            calibration_recommendation=210,
+        )
+        self.assertEqual(canvas.shape[:2], (620, 900))
+        self.assertIn(ACTION_APPLY_CALIBRATION, renderer.buttons)
+
+    def test_traditional_mode_shows_calibration_row_inside_controls(self):
+        renderer = DashboardRenderer(width=900, height=620)
+        renderer.render(None, [], [], _AnalyticsStub(), "Traditional", 650, 0, "Camera 1", False)
+
+        for action in (ACTION_CALIBRATE_EMPTY, ACTION_CALIBRATE_OCCUPIED, ACTION_APPLY_CALIBRATION):
+            x1, y1, x2, y2 = renderer.buttons[action]
+            self.assertLess(x1, x2)
+            self.assertLess(y1, y2)
+            self.assertLessEqual(y2, int(renderer.height * 0.88))
+
+    def test_calibration_selection_replaces_capture_buttons_with_confirm_controls(self):
+        renderer = DashboardRenderer(width=900, height=620)
+        renderer.render(
+            None, [], [], _AnalyticsStub(), "Traditional", 650, 0, "Camera 1", False,
+            calibration_selection_label="empty",
+            calibration_selected_slot_ids={"P1", "P2"},
+        )
+
+        self.assertIn(ACTION_CANCEL_CALIBRATION, renderer.buttons)
+        self.assertIn(ACTION_CONFIRM_CALIBRATION, renderer.buttons)
+        self.assertNotIn(ACTION_CALIBRATE_EMPTY, renderer.buttons)
+        self.assertNotIn(ACTION_CALIBRATE_OCCUPIED, renderer.buttons)
 
     def test_guidance_editor_does_not_render_road_mode(self):
         renderer = DashboardRenderer()

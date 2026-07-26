@@ -7,6 +7,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from calibration import TraditionalCalibration
 from detection import TraditionalDetectionEngine, YOLODetectionEngine, normalize_slots
 
 
@@ -93,6 +94,20 @@ class FourPointRoiTests(unittest.TestCase):
 
         self.assertEqual(result["score"], 1)
         self.assertTrue(result["occupied"])
+
+    def test_traditional_calibration_applies_a_separated_per_slot_threshold(self):
+        calibration = TraditionalCalibration(frames_per_capture=2)
+        calibration.start_capture("empty", ["P1"])
+        calibration.ingest([{"slot_id": "P1", "score": 100}])
+        calibration.ingest([{"slot_id": "P1", "score": 120}])
+        calibration.start_capture("occupied", ["P1"])
+        calibration.ingest([{"slot_id": "P1", "score": 300}])
+        calibration.ingest([{"slot_id": "P1", "score": 320}])
+        slots = [{"id": "P1", "x": 0, "y": 0, "w": 10, "h": 10}]
+
+        self.assertEqual(calibration.apply(slots), ["P1"])
+        self.assertEqual(slots[0]["traditional_threshold"], 210)
+        self.assertEqual(calibration.global_suggestion(slots), 210)
 
     def test_yolo_runs_once_on_the_full_frame_and_assigns_boxes_to_slots(self):
         frame = np.zeros((120, 160, 3), dtype=np.uint8)

@@ -2,9 +2,11 @@
 
 ## Project Structure & Module Organization
 
-The repository root contains the application. Start in `main.py`; it wires together the camera source, detection engines, analytics, and OpenCV windows. Keep responsibilities separated by module: `camera.py` handles webcam/video input, `detection.py` owns slot persistence plus Traditional and YOLO logic, `analytics.py` tracks stable occupancy and events, and `dashboard.py` and `driver_display.py` render UI. `slots_selection_section.py` authors parking-slot ROIs only; `routes.py` and `roads_selection_section.py` retain entry-point and legacy-road support. Store slots in `parking_slots.json`, entries/legacy routes in `parking_routes.json`, driver-display state in `driver_layout.json`, and small local media under `data/`. AI mode prefers root `besttc.pt` when present and otherwise uses `yolov8n.pt`.
+The repository root contains the application. Start in `main.py`; it wires together the camera source, detection engines, analytics, and OpenCV windows. Keep responsibilities separated by module: `camera.py` handles webcam/video input, `detection.py` owns slot persistence plus Traditional and YOLO logic, `calibration.py` owns Traditional threshold sampling and recommendations, `analytics.py` tracks stable occupancy and events, and `dashboard.py` and `driver_display.py` render UI. `slots_selection_section.py` authors parking-slot ROIs only; `routes.py` and `roads_selection_section.py` retain entry-point and legacy-road support. Store slots in `parking_slots.json`, entries/legacy routes in `parking_routes.json`, driver-display state in `driver_layout.json`, and small local media under `data/`. AI mode prefers root `besttc.pt` when present and otherwise uses `yolov8n.pt`.
 
 ## Documentation & Architecture Decisions
+
+When a user-visible workflow changes, update the root `README.md` and the relevant operational guide in `docs/` in the same change. Preserve the optional per-slot `traditional_threshold` field when changing slot serialization.
 
 Read `docs/` before making changes that depend on project conventions or design context. Record significant, durable technical decisions in `docs/adr/` using a numbered, descriptive filename such as `0001-use-yolo-for-vehicle-detection.md`. ADRs should state the context, decision, consequences, and status; do not rewrite an accepted decision—create a superseding ADR instead.
 
@@ -33,4 +35,3 @@ Before submitting changes, run the affected script and exercise the relevant UI 
 ## Commit & Pull Request Guidelines
 
 Existing history uses short, informal summaries (for example, `WebCam setup` and `2rd Prototype`). Use concise imperative messages that describe the change, such as `Add video-source validation`. Pull requests should explain behavior changes, list local verification, link relevant issues, and include screenshots or a short recording for dashboard/display changes. Do not commit camera footage, generated caches, credentials, or replacement model weights unless explicitly required.
-

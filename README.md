@@ -8,7 +8,7 @@ A Python/OpenCV desktop application for monitoring parking-slot occupancy from a
 - Traditional pixel-density and YOLO vehicle detection modes.
 - Four-point parking-slot ROIs, including legacy rectangle compatibility.
 - State smoothing, parking events, occupied duration, and a live slot-status map.
-- Separate slot authoring and physical-entry-point editing workflows.
+- One parking-map editor for slot ROIs and the primary physical entry point.
 - Optional camera-specific fisheye correction.
 - Camera-scaled driver display that recommends the nearest confirmed available slot from the active entry point.
 
@@ -62,7 +62,7 @@ Click **Select Slots** in the dashboard, or launch the selector directly:
 python slots_selection_section.py
 ```
 
-The selector loads the chosen source's first frame and writes slot data to `parking_slots.json`.
+The selector loads the chosen source's first frame. It writes slot data to `parking_slots.json` and the primary entry point to `parking_routes.json`.
 
 - `M`: manual mode; click four slot corners in either winding order.
 - `L`: row-generator mode; click a baseline, then choose the number of spaces.
@@ -74,13 +74,15 @@ The selector loads the chosen source's first frame and writes slot data to `park
 - `U` or `Backspace`: undo the pending point or most recent edit.
 - `S`: save; `R`: clear all slots; `Q` / `Esc`: close.
 
+Use **Entry Point** mode in the selector to place the primary driveway marker, then drag it to refine its camera-space position. Resetting slots does not remove the entry point.
+
 Slots are tied to the camera's effective resolution, mounting angle, and lens-correction state. Recreate or adjust them after any of those changes.
 
 ## Configure driver guidance
 
-Open **Guidance** in the dashboard (or press `V`) after starting the camera. Use **Entry Mode** to click each physical driveway entry on the camera image, then **Save**. Select an entry and use `M`, `F`, or `Delete` to move, rename, or remove it. `I` cycles the active entry in the driver display.
+Set the primary physical entry point in **Entry Point** mode while authoring slots. The driver window is view-only and recommends the nearest confirmed available slot from that camera-space marker.
 
-The driver window is view-only. The `E` shortcut currently opens it and prompts for an entry click, but entry changes must be made through **Guidance**. Guidance saves entries to `parking_routes.json`; it clears legacy road-route data when saved.
+The dashboard no longer displays a Guidance button. The `V` shortcut opens the legacy Guidance editor for compatible advanced configurations; use the slot editor for normal setup. The `I` shortcut cycles entries when a legacy configuration contains more than one entry.
 
 The default `--driver-layout camera` view uses source-space geometry. `--driver-layout custom`, `--driver-snap-to-grid`, and `--driver-grid-size` remain supported for saved legacy/custom display layouts. The `ALIGN` dashboard control only affects display grouping of nearly aligned slot edges; it never changes detection ROIs.
 
@@ -91,6 +93,12 @@ The default `--driver-layout camera` view uses source-space geometry. `--driver-
 **AI-Powered** runs YOLO once per frame, then matches supported vehicle detections to slot polygons using center and overlap checks. The dashboard can switch between `besttc.pt` and `yolov8n.pt`; loading a video through the dashboard selects `bestvd.pt`, so that file must be present for AI detection in that workflow. Pass `--model` to select a model at startup.
 
 By default, a state change requires three consistent frames. Change this with `--smoothing-frames`.
+
+### Calibrate Traditional detection
+
+In **Traditional** mode, use **CAP EMPTY** and click slots that are known to be empty in the video preview; then select **START EMPTY** to capture 30 frames. Repeat with **CAP OCC** for known occupied slots. Cyan outlines show the selected slots.
+
+When the empty and occupied score ranges separate safely, the dashboard shows a recommended global threshold. Select **APPLY REC** to save a calibrated `traditional_threshold` on every slot with a valid recommendation. The global threshold remains the fallback for slots that were not calibrated, and `+` / `-` does not overwrite per-slot calibration.
 
 ## Optional fisheye correction
 
@@ -113,7 +121,7 @@ When no matching profile exists, the application uses its 120-degree fisheye pre
 
 - `M`: switch detection engine.
 - `S`: open slot selection.
-- `V`: open Guidance.
+- `V`: open the legacy Guidance editor.
 - `D`: toggle the driver window.
 - `I`: cycle configured entries.
 - `G`: toggle custom-layout grid alignment.
@@ -135,6 +143,7 @@ The suite covers detection, slot generation, driver-display behavior, lens corre
 main.py                     Application entry point and runtime loop
 camera.py                   Webcam and video-source handling
 detection.py                Traditional and YOLO detection engines
+calibration.py              Traditional threshold calibration workflow
 analytics.py                Smoothing, events, and durations
 dashboard.py                Administrator dashboard and Guidance editor
 driver_display.py           Driver-facing availability renderer

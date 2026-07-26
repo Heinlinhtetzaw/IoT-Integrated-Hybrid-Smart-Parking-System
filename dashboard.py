@@ -16,6 +16,11 @@ ACTION_MODEL = "switch_ai_model"
 ACTION_THRESHOLD = "input_threshold"
 ACTION_THRESHOLD_DOWN = "threshold_down"
 ACTION_THRESHOLD_UP = "threshold_up"
+ACTION_CALIBRATE_EMPTY = "calibrate_empty"
+ACTION_CALIBRATE_OCCUPIED = "calibrate_occupied"
+ACTION_APPLY_CALIBRATION = "apply_calibration"
+ACTION_CONFIRM_CALIBRATION = "confirm_calibration"
+ACTION_CANCEL_CALIBRATION = "cancel_calibration"
 ACTION_DRIVER_ALIGNMENT = "input_driver_alignment"
 ACTION_SOURCE_MENU = "source_menu"
 ACTION_LOAD_VIDEO = "load_video"
@@ -73,15 +78,16 @@ def _truncate(text, limit):
     return text if len(text) <= limit else text[:max(0, limit - 3)] + "..."
 
 
-def annotate_frame(frame, results, analytics, vehicle_boxes=()):
+def annotate_frame(frame, results, analytics, vehicle_boxes=(), selected_slot_ids=()):
     annotated = frame.copy()
+    selected_slot_ids = {str(current_id) for current_id in selected_slot_ids}
     for result in results:
         clipped = clipped_slot_rect(result["slot"], annotated.shape)
         if clipped is None:
             continue
         x1, y1, x2, y2 = clipped
         polygon = clipped_slot_polygon(result["slot"], annotated.shape)
-        color = RED if result["occupied"] else GREEN
+        color = CYAN if result["slot_id"] in selected_slot_ids else (RED if result["occupied"] else GREEN)
         if result.get("stabilizing"):
             color = AMBER
         if polygon is not None:
@@ -116,6 +122,7 @@ class DashboardRenderer:
         self.visible_events = []
         self.slot_status_map_ids = []
         self._last_event_token = None
+        self.preview_transform = None
 
     def render(
         self,
@@ -136,6 +143,11 @@ class DashboardRenderer:
         traditional_summary=(0, 0, 0),
         driver_alignment_threshold=10,
         vehicle_boxes=(),
+        calibration_selection_label=None,
+        calibration_selected_slot_ids=(),
+        calibration_capturing=False,
+        calibration_remaining_frames=0,
+        calibration_recommendation=None,
     ):
         canvas = np.full((self.height, self.width, 3), BG, dtype=np.uint8)
         margin = 16
@@ -143,7 +155,9 @@ class DashboardRenderer:
 
         header_bottom = 76
         preview_bottom = int(self.height * 0.57)
-        details_bottom = int(self.height * 0.83)
+        # Traditional calibration adds one compact control row; reserve enough
+        # vertical space for it even at the minimum dashboard height.
+        details_bottom = min(self.height - margin - 12, int(self.height * 0.88))
         stats_right = int(self.width * 0.25)
         controls_right = int(self.width * 0.53)
         content_left = margin + 18
@@ -160,6 +174,8 @@ class DashboardRenderer:
             vehicle_boxes,
             (content_left, header_bottom + 1, content_right, preview_bottom),
             camera_error,
+            calibration_selection_label,
+            calibration_selected_slot_ids,
         )
         cv2.line(canvas, (content_left, preview_bottom), (content_right, preview_bottom), LINE, 1)
         cv2.line(canvas, (stats_right, preview_bottom), (stats_right, details_bottom), LINE, 1)
@@ -178,6 +194,11 @@ class DashboardRenderer:
             controls_right,
             preview_bottom,
             details_bottom,
+            calibration_selection_label,
+            len(calibration_selected_slot_ids),
+            calibration_capturing,
+            calibration_remaining_frames,
+            calibration_recommendation,
         )
         self._draw_slot_status_map(
             canvas,
@@ -312,7 +333,10 @@ class DashboardRenderer:
             top = y1 + index * 31
             self._button(canvas, action, label, (x1, top, x2, top + 31), TEXT)
 
-    def _draw_preview(self, canvas, frame, results, analytics, vehicle_boxes, area, camera_error):
+    def _draw_preview(
+        self, canvas, frame, results, analytics, vehicle_boxes, area, camera_error,
+        calibration_selection_label=None, calibration_selected_slot_ids=(),
+    ):
         x1, y1, x2, y2 = area
         if frame is None:
             message = camera_error or "CAMERA STOPPED"
@@ -327,7 +351,7 @@ class DashboardRenderer:
             )
             return
 
-        annotated = annotate_frame(frame, results, analytics, vehicle_boxes)
+        annotated = annotate_frame(frame, results, analytics, vehicle_boxes, calibration_selected_slot_ids)
         preview_x1 = x1 + 1
         preview_y1 = y1 + 1
         available_width = x2 - preview_x1
@@ -340,6 +364,27 @@ class DashboardRenderer:
         target_x = preview_x1 + (available_width - target_width) // 2
         target_y = preview_y1 + (available_height - target_height) // 2
         canvas[target_y:target_y + target_height, target_x:target_x + target_width] = resized
+        self.preview_transform = (target_x, target_y, target_width, target_height, annotated.shape[1], annotated.shape[0])
+        if calibration_selection_label:
+            _put_text(
+                canvas,
+                f"SELECT KNOWN {calibration_selection_label.upper()} SLOTS, THEN START",
+                (target_x + 12, target_y + 28),
+                0.48,
+                CYAN,
+                2,
+            )
+
+    def preview_to_source(self, x, y):
+        if self.preview_transform is None:
+            return None
+        target_x, target_y, target_width, target_height, source_width, source_height = self.preview_transform
+        if not (target_x <= x < target_x + target_width and target_y <= y < target_y + target_height):
+            return None
+        return (
+            int((x - target_x) * source_width / target_width),
+            int((y - target_y) * source_height / target_height),
+        )
 
     def _draw_statistics(self, canvas, results, left, top, right):
         available, occupied, percent = summarize_results(results)
@@ -370,6 +415,11 @@ class DashboardRenderer:
         right,
         top,
         bottom,
+        calibration_selection_label=None,
+        calibration_selected_count=0,
+        calibration_capturing=False,
+        calibration_remaining_frames=0,
+        calibration_recommendation=None,
     ):
         _put_text(canvas, "CONTROLS", (left + 12, top + 27), 0.47, TEXT, 1)
         gap = 6
@@ -404,38 +454,69 @@ class DashboardRenderer:
         yolo_color = GREEN if yolo_available else RED
         if active_mode == "Traditional":
             threshold_top = button_top + 78
-            _put_text(canvas, "Threshold", (left + 12, threshold_top + 20), 0.42, MUTED, 1)
+            threshold_label = "REC. THRESHOLD" if calibration_recommendation is not None else "Threshold"
+            _put_text(canvas, threshold_label, (left + 12, threshold_top + 20), 0.42, MUTED, 1)
             self._button(canvas, ACTION_THRESHOLD_DOWN, "-", (right - 137, threshold_top, right - 104, threshold_top + 29))
             self._button(canvas, ACTION_THRESHOLD, str(threshold), (right - 98, threshold_top, right - 51, threshold_top + 29), CYAN)
             self._button(canvas, ACTION_THRESHOLD_UP, "+", (right - 45, threshold_top, right - 12, threshold_top + 29))
 
-            available_max, occupied_min, suggested = traditional_summary
-            yolo_y = min(bottom - 15, threshold_top + 57)
-            _put_text(
-                canvas,
-                f"PIXELS {available_max} / {occupied_min}   SUGGESTED {suggested}",
-                (left + 12, min(bottom - 2, threshold_top + 78)),
-                0.34,
-                MUTED,
-                1,
-            )
-        else:
-            next_model = "USE YOLOV8N.PT" if str(ai_model_label).lower() == "besttc.pt" else "USE BESTTC.PT"
+            calibration_top = threshold_top + 35
+            calibration_width = (button_right - button_left - 2 * gap) // 3
+            if calibration_selection_label:
+                self._button(
+                    canvas,
+                    ACTION_CANCEL_CALIBRATION,
+                    "CANCEL",
+                    (button_left, calibration_top, button_left + calibration_width, calibration_top + 27),
+                    AMBER,
+                )
+                self._button(
+                    canvas,
+                    ACTION_CONFIRM_CALIBRATION,
+                    f"START {calibration_selection_label.upper()} ({calibration_selected_count})",
+                    (button_left + calibration_width + gap, calibration_top, button_right, calibration_top + 27),
+                    GREEN if calibration_selection_label == "empty" else RED,
+                )
+                return
+            if calibration_capturing:
+                _put_text(canvas, f"CAPTURING: {calibration_remaining_frames} FRAMES", (button_left, calibration_top + 20), 0.4, AMBER, 1)
+                return
             self._button(
                 canvas,
-                ACTION_MODEL,
-                next_model,
-                (left + 12, button_top + 75, right - 12, button_top + 104),
+                ACTION_CALIBRATE_EMPTY,
+                "CAP EMPTY",
+                (button_left, calibration_top, button_left + calibration_width, calibration_top + 27),
+                GREEN,
+            )
+            self._button(
+                canvas,
+                ACTION_CALIBRATE_OCCUPIED,
+                "CAP OCC",
+                (button_left + calibration_width + gap, calibration_top,
+                 button_left + 2 * calibration_width + gap, calibration_top + 27),
+                RED,
+            )
+            self._button(
+                canvas,
+                ACTION_APPLY_CALIBRATION,
+                f"APPLY REC {calibration_recommendation}" if calibration_recommendation is not None else "APPLY",
+                (button_left + 2 * (calibration_width + gap), calibration_top, button_right, calibration_top + 27),
                 CYAN,
             )
-            yolo_y = min(bottom - 8, button_top + 124)
-            _put_text(canvas, f"MODEL: {_truncate(ai_model_label, 12).upper()}", (left + 12, yolo_y), 0.34, MUTED, 1)
-
-            yolo_width = cv2.getTextSize(yolo_text, cv2.FONT_HERSHEY_SIMPLEX, 0.39, 1)[0][0]
-            _put_text(canvas, yolo_text, (right - 12 - yolo_width, yolo_y), 0.39, yolo_color, 1)
             return
+        next_model = "USE YOLOV8N.PT" if str(ai_model_label).lower() == "besttc.pt" else "USE BESTTC.PT"
+        self._button(
+            canvas,
+            ACTION_MODEL,
+            next_model,
+            (left + 12, button_top + 75, right - 12, button_top + 104),
+            CYAN,
+        )
+        yolo_y = min(bottom - 8, button_top + 124)
+        _put_text(canvas, f"MODEL: {_truncate(ai_model_label, 12).upper()}", (left + 12, yolo_y), 0.34, MUTED, 1)
 
-        _put_text(canvas, yolo_text, (left + 12, yolo_y), 0.39, yolo_color, 1)
+        yolo_width = cv2.getTextSize(yolo_text, cv2.FONT_HERSHEY_SIMPLEX, 0.39, 1)[0][0]
+        _put_text(canvas, yolo_text, (right - 12 - yolo_width, yolo_y), 0.39, yolo_color, 1)
 
     def _button(self, canvas, action, label, rect, color=LINE):
         x1, y1, x2, y2 = rect
@@ -443,6 +524,10 @@ class DashboardRenderer:
         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 1, cv2.LINE_AA)
         scale = 0.37 if len(label) > 13 else 0.4
         text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)[0]
+        available_width = max(1, x2 - x1 - 8)
+        if text_size[0] > available_width:
+            scale *= available_width / text_size[0]
+            text_size = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)[0]
         text_x = x1 + max(4, (x2 - x1 - text_size[0]) // 2)
         text_y = y1 + (y2 - y1 + text_size[1]) // 2
         _put_text(canvas, label, (text_x, text_y), scale, color, 1)

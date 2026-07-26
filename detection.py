@@ -148,8 +148,9 @@ class TraditionalDetectionEngine:
             results.append({
                 "slot_id": slot_id(slot, index),
                 "slot": slot,
-                "occupied": white_pixels > self.threshold_pixel,
+                "occupied": white_pixels > int(slot.get("traditional_threshold", self.threshold_pixel)),
                 "score": white_pixels,
+                "threshold": int(slot.get("traditional_threshold", self.threshold_pixel)),
                 "label": str(white_pixels) if clipped is not None else "invalid slot",
             })
         return results

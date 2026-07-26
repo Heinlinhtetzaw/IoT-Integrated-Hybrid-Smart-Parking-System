@@ -13,15 +13,18 @@ For installation and operator instructions, see the root [README](../README.md).
 1. `camera.py` parses a webcam index or video path and opens the source.
 2. `lens_correction.py` optionally corrects each frame before downstream work.
 3. `detection.py` evaluates four-point slot ROIs using Traditional thresholding or full-frame YOLO detection.
-4. `analytics.py` smooths state changes and records parking events and duration.
-5. `dashboard.py` renders the administrator dashboard and source-space Guidance editor.
-6. `driver_display.py` renders the optional driver-facing map and chooses the nearest available slot using direct camera-space distance from the active entry.
+4. `calibration.py` holds the labelled Traditional threshold capture and recommendation policy.
+5. `analytics.py` smooths state changes and records parking events and duration.
+6. `dashboard.py` renders the administrator dashboard, including Traditional-mode calibration controls.
+7. `driver_display.py` renders the optional driver-facing map and chooses the nearest available slot using direct camera-space distance from the active entry.
 
 `parking_slots.json` is the detection source of truth. New slots include ordered polygon `points` and derived `x`, `y`, `w`, and `h` bounds; rectangle-only legacy entries still load. `parking_routes.json` stores named entry points and can hold legacy route data. Saving from the Guidance editor writes the current entries and removes legacy routes. `driver_layout.json` stores driver-display layout state.
 
 ## Detection and models
 
-Traditional detection uses adaptive thresholding and counts white pixels within the clipped slot polygon. YOLO runs once on the frame and assigns supported vehicle detections to slots by polygon center/overlap tests.
+Traditional detection uses adaptive thresholding and counts white pixels within the clipped slot polygon. A slot can persist an optional `traditional_threshold`; otherwise it uses the global runtime threshold. YOLO runs once on the frame and assigns supported vehicle detections to slots by polygon center/overlap tests.
+
+Traditional calibration is administrator-labelled and is isolated in `calibration.py`. The operator selects known empty slots in the preview and captures 30 frames, then repeats for known occupied slots. For each slot with separated samples, the application takes the empty 95th percentile and occupied 5th percentile and recommends their midpoint. Applying calibration saves only valid per-slot thresholds; the displayed global threshold becomes the median of valid recommendations and remains a fallback for uncalibrated slots.
 
 At startup, AI mode prefers root-level `besttc.pt` when it exists and otherwise uses `yolov8n.pt`. The `--model` option overrides that selection. Selecting **Load Video** in the dashboard switches the AI engine to `bestvd.pt`; the application reports AI offline if that weights file is absent.
 
@@ -35,7 +38,7 @@ Lens correction is disabled by default. When enabled, a matching source profile 
 
 `slots_selection_section.py` is the current parking-map authoring workflow. It supports manual polygon entry, baseline row generation, edit, delete, undo, a primary camera-space entry point, and save. `S` writes slots to `parking_slots.json` and the entry point to `parking_routes.json`.
 
-The slot editor's **Entry Point** mode places and refines the primary driver entry marker without changing slots. The dashboard no longer exposes a Guidance button; its legacy editor remains for compatibility with existing advanced configuration. The normal driver layout is `camera`, which preserves a uniform source-space scale. Custom-layout flags and persisted layout state remain supported for compatibility; they do not alter detection geometry.
+The slot editor's **Entry Point** mode places and refines the primary driver entry marker without changing slots. The dashboard no longer exposes a Guidance button; its `V` shortcut and legacy editor remain for compatibility with existing advanced configuration. The normal driver layout is `camera`, which preserves a uniform source-space scale. Custom-layout flags and persisted layout state remain supported for compatibility; they do not alter detection geometry.
 
 `roads_selection_section.py` and the road helpers in `routes.py` remain for legacy route authoring and compatibility. The current dashboard guidance workflow does not render or use road routes for its recommendation.
 

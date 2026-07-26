@@ -10,6 +10,7 @@ import cv2
 
 try:
     from .analytics import ParkingAnalytics
+    from .calibration import TraditionalCalibration
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from .lens_correction import LensCorrection
     from .dashboard import (
@@ -30,6 +31,11 @@ try:
         ACTION_THRESHOLD,
         ACTION_THRESHOLD_DOWN,
         ACTION_THRESHOLD_UP,
+        ACTION_CALIBRATE_EMPTY,
+        ACTION_CALIBRATE_OCCUPIED,
+        ACTION_APPLY_CALIBRATION,
+        ACTION_CONFIRM_CALIBRATION,
+        ACTION_CANCEL_CALIBRATION,
         ACTION_DRIVER_ALIGNMENT,
         DashboardRenderer,
     )
@@ -40,8 +46,10 @@ try:
         CUSTOM_MODEL_PATH,
         VIDEO_MODEL_PATH,
         TraditionalDetectionEngine,
+        clipped_slot_polygon,
         YOLODetectionEngine,
         load_slots,
+        save_slots,
         traditional_stats,
     )
     from .driver_display import (
@@ -53,6 +61,7 @@ try:
     from .routes import load_entries, save_routes
 except ImportError:
     from analytics import ParkingAnalytics
+    from calibration import TraditionalCalibration
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
     from lens_correction import LensCorrection
     from dashboard import (
@@ -73,6 +82,11 @@ except ImportError:
         ACTION_THRESHOLD,
         ACTION_THRESHOLD_DOWN,
         ACTION_THRESHOLD_UP,
+        ACTION_CALIBRATE_EMPTY,
+        ACTION_CALIBRATE_OCCUPIED,
+        ACTION_APPLY_CALIBRATION,
+        ACTION_CONFIRM_CALIBRATION,
+        ACTION_CANCEL_CALIBRATION,
         ACTION_DRIVER_ALIGNMENT,
         DashboardRenderer,
     )
@@ -83,8 +97,10 @@ except ImportError:
         CUSTOM_MODEL_PATH,
         VIDEO_MODEL_PATH,
         TraditionalDetectionEngine,
+        clipped_slot_polygon,
         YOLODetectionEngine,
         load_slots,
+        save_slots,
         traditional_stats,
     )
     from driver_display import ENTRY_SIDES, LAYOUT_MODES, DriverDisplayRenderer, WINDOW_NAME as DRIVER_WINDOW_NAME
@@ -128,6 +144,9 @@ class SmartParkingApp:
         self.analytics = ParkingAnalytics(smoothing_frames=smoothing_frames)
         self.analytics.reset_slots(self.slots)
         self.traditional_engine = TraditionalDetectionEngine(self.threshold)
+        self.traditional_calibration = TraditionalCalibration()
+        self.calibration_selection_label = None
+        self.calibration_selected_slot_ids = set()
         self.ai_engine = YOLODetectionEngine(model_path=model_path) if model_path else YOLODetectionEngine()
         self.dashboard = DashboardRenderer(width, height)
         self.driver_display = DriverDisplayRenderer(
@@ -243,6 +262,7 @@ class SmartParkingApp:
             self.analytics.add_event(datetime.now(), f"Slot selector failed ({exc.returncode})")
         finally:
             self.slots = load_slots(JSON_PATH)
+            self.traditional_calibration = TraditionalCalibration()
             entries = load_entries(ROUTES_PATH)
             self.driver_display.set_entries(entries)
             self.custom_editor_display.set_entries(entries)
@@ -323,6 +343,66 @@ class SmartParkingApp:
         self.traditional_engine.threshold_pixel = self.threshold
         print(f"Threshold set to: {self.threshold}")
 
+    def start_traditional_capture(self, label):
+        if not self.camera.is_opened or not self.slots:
+            print("Start the camera and configure slots before calibration.")
+            return
+        self.calibration_selection_label = label
+        self.calibration_selected_slot_ids = set()
+        print(f"Select the known {label} slots in the preview, then click START {label.upper()}.")
+
+    def confirm_traditional_capture(self):
+        if not self.calibration_selection_label:
+            return
+        if not self.calibration_selected_slot_ids:
+            print("Select at least one slot in the preview before starting capture.")
+            return
+        label = self.calibration_selection_label
+        selected_ids = self.calibration_selected_slot_ids.copy()
+        self.traditional_calibration.start_capture(label, selected_ids)
+        self.calibration_selection_label = None
+        self.calibration_selected_slot_ids = set()
+        self.analytics.add_event(datetime.now(), f"Capturing {label}: {', '.join(sorted(selected_ids))}")
+        print(f"Capturing {label} samples for {len(selected_ids)} slot(s), 30 frames.")
+
+    def cancel_traditional_capture_selection(self):
+        self.calibration_selection_label = None
+        self.calibration_selected_slot_ids = set()
+
+    def toggle_calibration_slot_at(self, x, y):
+        if not self.calibration_selection_label or self.current_frame is None:
+            return False
+        point = self.dashboard.preview_to_source(x, y)
+        if point is None:
+            return False
+        for index, slot in reversed(list(enumerate(self.slots))):
+            polygon = clipped_slot_polygon(slot, self.current_frame.shape)
+            if polygon is None or cv2.pointPolygonTest(polygon, point, False) < 0:
+                continue
+            current_id = str(slot.get("id", f"P{index + 1}"))
+            if current_id in self.calibration_selected_slot_ids:
+                self.calibration_selected_slot_ids.remove(current_id)
+            else:
+                self.calibration_selected_slot_ids.add(current_id)
+            return True
+        return False
+
+    def apply_traditional_calibration(self):
+        changed = self.traditional_calibration.apply(self.slots)
+        if not changed:
+            print("No safe calibration is ready. Capture both EMPTY and OCCUPIED samples with separated pixel ranges.")
+            return
+        self.slots = save_slots(JSON_PATH, self.slots)
+        self.analytics.add_event(datetime.now(), f"Applied Traditional thresholds: {', '.join(changed)}")
+        print(f"Applied Traditional thresholds: {', '.join(changed)}")
+
+    def update_calibrated_global_threshold(self):
+        recommended = self.traditional_calibration.global_suggestion(self.slots)
+        if recommended is None:
+            return
+        self.set_threshold(recommended)
+        print(f"Calibration updated the live global threshold to: {recommended}")
+
     def input_driver_alignment_threshold(self):
         root = Tk()
         root.withdraw()
@@ -371,6 +451,16 @@ class SmartParkingApp:
             self.set_threshold(self.threshold - THRESHOLD_STEP)
         elif action == ACTION_THRESHOLD_UP:
             self.set_threshold(self.threshold + THRESHOLD_STEP)
+        elif action == ACTION_CALIBRATE_EMPTY:
+            self.start_traditional_capture("empty")
+        elif action == ACTION_CALIBRATE_OCCUPIED:
+            self.start_traditional_capture("occupied")
+        elif action == ACTION_APPLY_CALIBRATION:
+            self.apply_traditional_calibration()
+        elif action == ACTION_CONFIRM_CALIBRATION:
+            self.confirm_traditional_capture()
+        elif action == ACTION_CANCEL_CALIBRATION:
+            self.cancel_traditional_capture_selection()
         elif action == ACTION_DRIVER_ALIGNMENT:
             self.input_driver_alignment_threshold()
 
@@ -459,7 +549,8 @@ class SmartParkingApp:
             if action:
                 self.handle_action(action)
             else:
-                self.dashboard.click_event_scrollbar(x, y)
+                if not self.toggle_calibration_slot_at(x, y):
+                    self.dashboard.click_event_scrollbar(x, y)
 
     def update_detection(self):
         if not self.camera.is_opened:
@@ -476,6 +567,10 @@ class SmartParkingApp:
         frame = self.lens_correction.apply(frame)
         self.current_frame = frame
         self.traditional_results = self.traditional_engine.detect(frame, self.slots)
+        if self.traditional_calibration.ingest(self.traditional_results):
+            self.update_calibrated_global_threshold()
+            self.analytics.add_event(datetime.now(), "Traditional calibration capture complete")
+            print("Traditional calibration capture complete.")
         if self.active_mode == MODE_AI:
             raw_results = self.ai_engine.detect(frame, self.slots)
         else:
@@ -527,6 +622,11 @@ class SmartParkingApp:
             traditional_summary=traditional_stats(self.traditional_results),
             driver_alignment_threshold=self.driver_display.alignment_threshold,
             vehicle_boxes=vehicle_boxes,
+            calibration_selection_label=self.calibration_selection_label,
+            calibration_selected_slot_ids=self.calibration_selected_slot_ids,
+            calibration_capturing=self.traditional_calibration.capturing,
+            calibration_remaining_frames=self.traditional_calibration.remaining_frames,
+            calibration_recommendation=self.traditional_calibration.global_suggestion(self.slots),
         )
 
     def render_driver_display(self):
