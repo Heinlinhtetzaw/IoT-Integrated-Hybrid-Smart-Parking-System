@@ -86,7 +86,7 @@ Set the primary physical entry point in **Entry Point** mode while authoring slo
 
 The dashboard no longer displays a Guidance button. The `V` shortcut opens the legacy Guidance editor for compatible advanced configurations; use the slot editor for normal setup. The `I` shortcut cycles entries when a legacy configuration contains more than one entry. The driver display always uses the physical driveway position selected in the slot editor.
 
-The default `--driver-layout camera` view uses source-space geometry. `--driver-layout custom`, `--driver-snap-to-grid`, and `--driver-grid-size` remain supported for saved legacy/custom display layouts. The `ALIGN` dashboard control only affects display grouping of nearly aligned slot edges; it never changes detection ROIs.
+The driver map includes a subtle dotted straight-ahead line from the configured entry, oriented by the entry's nearest map edge. The default `--driver-layout camera` view uses source-space geometry. `--driver-layout custom`, `--driver-snap-to-grid`, and `--driver-grid-size` remain supported for saved legacy/custom display layouts. The `ALIGN` dashboard control only affects display grouping of nearly aligned slot edges; it never changes detection ROIs.
 
 ## Detection modes
 

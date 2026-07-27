@@ -282,6 +282,44 @@ class DriverDisplayGridTests(unittest.TestCase):
             ],
         )
 
+    def test_entry_approach_line_follows_the_entry_direction(self):
+        renderer = DriverDisplayRenderer(entry_side="top")
+
+        start, end = renderer._entry_approach_line()
+
+        self.assertEqual(start[0], end[0])
+        self.assertLess(start[1], end[1])
+
+        renderer = DriverDisplayRenderer(entry_side="left")
+        start, end = renderer._entry_approach_line()
+
+        self.assertEqual(start[1], end[1])
+        self.assertLess(start[0], end[0])
+
+    def test_authored_entry_point_sets_the_approach_direction(self):
+        renderer = DriverDisplayRenderer(entry_side="bottom")
+        renderer.set_entries([{"id": "E1", "point": [450, 0]}])
+        renderer._build_layout([{"id": "P1", "x": 0, "y": 0, "w": 900, "h": 600}])
+
+        start, end = renderer._entry_approach_line()
+
+        self.assertEqual(renderer._entry_side(), "top")
+        self.assertEqual(start[0], end[0])
+        self.assertLess(start[1], end[1])
+
+    def test_entry_label_is_offset_from_the_marker_and_kept_inside_the_map(self):
+        renderer = DriverDisplayRenderer(entry_side="top")
+
+        label_left, label_top, label_right, label_bottom, _ = renderer._entry_label_bounds()
+        entry_x, entry_y = renderer._entry_point()
+        map_left, map_top, map_right, map_bottom = renderer.active_map_bounds
+
+        self.assertGreater(label_left, entry_x + 10)
+        self.assertLessEqual(map_left, label_left)
+        self.assertGreaterEqual(label_top, map_top)
+        self.assertLessEqual(label_right, map_right)
+        self.assertLessEqual(label_bottom, map_bottom)
+
     def test_guidance_corner_is_rounded_without_changing_endpoints(self):
         renderer = DriverDisplayRenderer()
         renderer.guidance_path = [(450, 500), (450, 200), (200, 200)]

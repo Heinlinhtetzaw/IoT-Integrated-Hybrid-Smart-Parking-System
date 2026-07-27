@@ -792,7 +792,7 @@ class DriverDisplayRenderer:
         cv2.rectangle(canvas, border_bounds[:2], border_bounds[2:], MAP_LINE, 1, cv2.LINE_AA)
         if self.layout_mode == "custom":
             self._draw_grid(canvas)
-            self._draw_aisle(canvas)
+        self._draw_entry_approach_line(canvas)
 
         if not slots:
             _centered_text(
@@ -868,8 +868,8 @@ class DriverDisplayRenderer:
         return self.entries[self.active_entry_index]
 
     def _entry_side(self):
-        """Use the nearest map edge as the approach direction for a manual point."""
-        if self.entry_point_override is None:
+        """Use a saved entry point's nearest map edge as its approach direction."""
+        if self.entry_point_override is None and self._active_entry() is None:
             return self.entry_side
         entry_x, entry_y = self._entry_point()
         left, top, right, bottom = self.active_map_bounds
@@ -881,15 +881,22 @@ class DriverDisplayRenderer:
         }
         return min(distances, key=distances.get)
 
-    def _draw_aisle(self, canvas):
+    def _entry_approach_line(self):
+        """Return the dotted straight-ahead line that extends into the lot."""
         left, top, right, bottom = self.active_map_bounds
         entry_x, entry_y = self._entry_point()
-        if self._entry_side() in ("bottom", "top"):
-            start = (entry_x, top + 10)
-            end = (entry_x, bottom - 10)
-        else:
-            start = (left + 10, entry_y)
-            end = (right - 10, entry_y)
+        entry_side = self._entry_side()
+        if entry_side == "top":
+            return (entry_x, min(bottom - 10, entry_y + 10)), (entry_x, bottom - 10)
+        if entry_side == "bottom":
+            return (entry_x, max(top + 10, entry_y - 10)), (entry_x, top + 10)
+        if entry_side == "left":
+            return (min(right - 10, entry_x + 10), entry_y), (right - 10, entry_y)
+        return (max(left + 10, entry_x - 10), entry_y), (left + 10, entry_y)
+
+    def _draw_entry_approach_line(self, canvas):
+        """Draw a subtle dotted centre line in the configured entry direction."""
+        start, end = self._entry_approach_line()
         self._dashed_line(canvas, start, end, MAP_LINE)
 
     def _draw_road_network(self, canvas):
@@ -1011,13 +1018,38 @@ class DriverDisplayRenderer:
         cv2.arrowedLine(canvas, arrow_start, arrow_end, GUIDE, 2, cv2.LINE_AA, tipLength=0.28)
         cv2.circle(canvas, (entry_x, entry_y), 10, (20, 25, 22), -1, cv2.LINE_AA)
         cv2.circle(canvas, (entry_x, entry_y), 7, GUIDE, -1, cv2.LINE_AA)
-        label_position = {
-            "top": (entry_x - 23, entry_y + 27),
-            "left": (entry_x + 14, entry_y + 5),
-            "right": (entry_x - 66, entry_y + 5),
-            "bottom": (entry_x - 23, entry_y - 16),
-        }[entry_side]
-        _put_text(canvas, "ENTRY", label_position, 0.55, GUIDE, 2)
+        label_left, label_top, label_right, label_bottom, label_position = self._entry_label_bounds()
+        cv2.rectangle(canvas, (label_left, label_top), (label_right, label_bottom), PANEL, -1, cv2.LINE_AA)
+        cv2.rectangle(canvas, (label_left, label_top), (label_right, label_bottom), GUIDE, 1, cv2.LINE_AA)
+        _put_text(canvas, "ENTRY", label_position, 0.48, GUIDE, 1)
+
+    def _entry_label_bounds(self):
+        """Place the entry label beside its marker without covering the approach line."""
+        entry_x, entry_y = self._entry_point()
+        left, top, right, bottom = self.active_map_bounds
+        text_width, text_height = cv2.getTextSize("ENTRY", cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)[0]
+        padding = 5
+        gap = 18
+        if self._entry_side() in ("top", "bottom"):
+            text_x = entry_x + gap
+            if text_x + text_width + padding > right:
+                text_x = entry_x - gap - text_width
+            text_y = max(top + padding + text_height, min(bottom - padding, entry_y + text_height // 2))
+        else:
+            text_x = max(left + padding, min(right - padding - text_width, entry_x - text_width // 2))
+            text_y = entry_y - gap
+            if text_y - text_height - padding < top:
+                text_y = entry_y + gap + text_height
+
+        text_x = max(left + padding, min(right - padding - text_width, text_x))
+        text_y = max(top + padding + text_height, min(bottom - padding, text_y))
+        return (
+            text_x - padding,
+            text_y - text_height - padding,
+            text_x + text_width + padding,
+            text_y + padding,
+            (text_x, text_y),
+        )
 
     @staticmethod
     def _status_colors(result, camera_running):
