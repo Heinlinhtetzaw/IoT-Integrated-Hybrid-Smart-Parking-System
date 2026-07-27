@@ -9,6 +9,7 @@ from slots_selection_section import (
     STYLE_ONE_SIDE,
     STYLE_TWO_SIDES,
     SlotSelector,
+    depth_limits_for_shape,
     generate_line_slots,
     is_delete_key,
     scale_slot,
@@ -28,6 +29,10 @@ class SlotLineGenerationTests(unittest.TestCase):
         selector.parking_style = STYLE_ONE_SIDE
         selector.horizontal_line_depth = 90
         selector.vertical_line_depth = 90
+        selector.id_scale_percent = 100
+        selector.line_preview_endpoint = None
+        selector.pending_line_layout = None
+        selector.pending_line_layout = None
 
         for source_shape in ((720, 1280, 3), (2160, 3840, 3)):
             selector.base_image = np.zeros(source_shape, dtype=np.uint8)
@@ -79,6 +84,97 @@ class SlotLineGenerationTests(unittest.TestCase):
         self.assertGreater(stretched["w"], slot["w"])
         self.assertLess(narrowed["w"], slot["w"])
         self.assertGreater(deeper["h"], slot["h"])
+
+    def test_depth_limits_scale_with_the_perpendicular_camera_dimension(self):
+        horizontal = depth_limits_for_shape((720, 1280, 3), "horizontal")
+        vertical = depth_limits_for_shape((720, 1280, 3), "vertical")
+
+        self.assertEqual(horizontal, (22, 90, 432))
+        self.assertEqual(vertical, (38, 160, 768))
+
+    def test_slot_label_layout_grows_with_slot_geometry(self):
+        from detection import slot_label_layout
+
+        small = {"x": 0, "y": 0, "w": 40, "h": 24}
+        large = {"x": 0, "y": 0, "w": 240, "h": 140}
+
+        _, small_scale = slot_label_layout(small, "P12")
+        _, large_scale = slot_label_layout(large, "P12")
+
+        self.assertLess(small_scale, large_scale)
+
+    def test_slot_label_layout_applies_a_live_size_multiplier(self):
+        from detection import slot_label_layout
+
+        slot = {"x": 0, "y": 0, "w": 160, "h": 100}
+        _, normal_scale = slot_label_layout(slot, "P12")
+        _, large_scale = slot_label_layout(slot, "P12", scale_multiplier=1.5)
+
+        self.assertAlmostEqual(large_scale, normal_scale * 1.5)
+
+    def test_line_preview_uses_live_depth_control_value(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.horizontal_line_depth = 80
+        selector.vertical_line_depth = 160
+
+        self.assertEqual(selector.depth_for_line((100, 100), (300, 100)), 80)
+        self.assertEqual(selector.depth_for_line((100, 100), (100, 300)), 160)
+
+    def test_pending_row_is_not_saved_until_committed(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.slots = []
+        selector.parking_style = STYLE_ONE_SIDE
+        selector.horizontal_line_depth = 80
+        selector.vertical_line_depth = 120
+        selector.pending_line_layout = ((10, 20), (210, 20), 2)
+        selector.line_preview_endpoint = None
+        selector._remember = lambda: None
+        selector.redraw = lambda: None
+
+        selector.commit_pending_line_layout()
+
+        self.assertEqual(len(selector.slots), 2)
+        self.assertIsNone(selector.pending_line_layout)
+
+    def test_pending_row_can_be_cancelled_without_changing_slots(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.slots = []
+        selector.pending_line_layout = ((10, 20), (210, 20), 2)
+        selector.line_points = [(10, 20), (210, 20)]
+        selector.line_preview_endpoint = (210, 20)
+        selector.redraw = lambda: None
+
+        self.assertTrue(selector.cancel_pending_line_layout())
+        self.assertEqual(selector.slots, [])
+        self.assertIsNone(selector.pending_line_layout)
+
+    def test_pending_row_is_not_saved_until_committed(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.slots = []
+        selector.parking_style = STYLE_ONE_SIDE
+        selector.horizontal_line_depth = 80
+        selector.vertical_line_depth = 120
+        selector.pending_line_layout = ((10, 20), (210, 20), 2)
+        selector.line_preview_endpoint = None
+        selector._remember = lambda: None
+        selector.redraw = lambda: None
+
+        selector.commit_pending_line_layout()
+
+        self.assertEqual(len(selector.slots), 2)
+        self.assertIsNone(selector.pending_line_layout)
+
+    def test_pending_row_can_be_cancelled_without_changing_slots(self):
+        selector = SlotSelector.__new__(SlotSelector)
+        selector.slots = []
+        selector.pending_line_layout = ((10, 20), (210, 20), 2)
+        selector.line_points = [(10, 20), (210, 20)]
+        selector.line_preview_endpoint = (210, 20)
+        selector.redraw = lambda: None
+
+        self.assertTrue(selector.cancel_pending_line_layout())
+        self.assertEqual(selector.slots, [])
+        self.assertIsNone(selector.pending_line_layout)
 
     def test_delete_key_supports_windows_extended_code_and_d_shortcut(self):
         self.assertTrue(is_delete_key(3014656, 0))

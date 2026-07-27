@@ -4,9 +4,9 @@ import cv2
 import numpy as np
 
 try:
-    from .detection import clipped_slot_polygon, clipped_slot_rect, slot_id, summarize_results
+    from .detection import clipped_slot_polygon, clipped_slot_rect, slot_id, slot_label_layout, summarize_results
 except ImportError:
-    from detection import clipped_slot_polygon, clipped_slot_rect, slot_id, summarize_results
+    from detection import clipped_slot_polygon, clipped_slot_rect, slot_id, slot_label_layout, summarize_results
 
 
 ACTION_START = "start_camera"
@@ -92,8 +92,8 @@ def annotate_frame(frame, results, analytics, vehicle_boxes=(), selected_slot_id
             color = AMBER
         if polygon is not None:
             cv2.polylines(annotated, [polygon], True, color, 2, cv2.LINE_AA)
-        label_y = y1 - 8 if y1 > 24 else y1 + 18
-        _put_text(annotated, result["slot_id"], (x1 + 2, label_y), 0.48, color, 1)
+        label_position, label_scale = slot_label_layout(result["slot"], result["slot_id"])
+        _put_text(annotated, result["slot_id"], label_position, label_scale, color, 1)
         _put_text(
             annotated,
             analytics.duration_label(result["slot_id"]),

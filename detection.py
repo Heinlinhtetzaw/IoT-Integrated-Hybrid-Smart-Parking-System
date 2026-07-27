@@ -41,6 +41,35 @@ def slot_points(slot):
     return [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
 
 
+def slot_label_layout(slot, label, max_scale=1.2, min_scale=0.28, thickness=1, scale_multiplier=1.0):
+    """Return a centered, slot-fitting OpenCV text position and scale.
+
+    The available width follows the two across-row edges while the available
+    height follows the two depth edges.  This keeps IDs readable on large bays
+    without letting them spill into narrow or distant bays.
+    """
+    points = np.array(slot_points(slot), dtype=np.float32)
+    across = min(
+        np.linalg.norm(points[1] - points[0]),
+        np.linalg.norm(points[2] - points[3]),
+    )
+    depth = min(
+        np.linalg.norm(points[3] - points[0]),
+        np.linalg.norm(points[2] - points[1]),
+    )
+    text_size = cv2.getTextSize(str(label), cv2.FONT_HERSHEY_SIMPLEX, 1.0, thickness)[0]
+    width_scale = (across * 0.80) / max(1, text_size[0])
+    height_scale = (depth * 0.48) / max(1, text_size[1])
+    scale = max(min_scale, min(max_scale, width_scale, height_scale))
+    scale *= max(0.1, float(scale_multiplier))
+    rendered_size = cv2.getTextSize(str(label), cv2.FONT_HERSHEY_SIMPLEX, scale, thickness)[0]
+    center = np.mean(points, axis=0)
+    return (
+        (int(round(center[0] - rendered_size[0] / 2)), int(round(center[1] + rendered_size[1] / 2))),
+        scale,
+    )
+
+
 def normalize_slots(raw_slots):
     slots = []
     for index, slot in enumerate(raw_slots):

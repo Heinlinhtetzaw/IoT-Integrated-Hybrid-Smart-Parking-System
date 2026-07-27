@@ -76,6 +76,8 @@ The selector loads the chosen source's first frame. It writes slot data to `park
 
 Use **Entry Point** mode in the selector to place the primary driveway marker, then drag it to refine its camera-space position. Resetting slots does not remove the entry point.
 
+Parking IDs automatically scale and center inside their individual slot polygons. Use the live **Parking ID Size** slider (50-200%) to enlarge or reduce every ID while authoring; changes redraw immediately and are display-only, so slot JSON is unchanged. In row mode, select both endpoints, set the slot count, then adjust the ghost row with the **H** or **V** depth slider. Press `C` or `Enter` to commit it, or `U`/`Esc` to cancel it. H uses the frame height for horizontal rows and V uses the frame width for vertical rows. Their default is 12.5% of that perpendicular dimension, with a usable 3-60% range.
+
 Slots are tied to the camera's effective resolution, mounting angle, and lens-correction state. Recreate or adjust them after any of those changes.
 
 ## Configure driver guidance

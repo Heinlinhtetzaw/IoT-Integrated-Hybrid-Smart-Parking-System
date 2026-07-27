@@ -8,12 +8,12 @@ import numpy as np
 
 try:
     from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
-    from .detection import load_slots, save_slots, slot_points
+    from .detection import load_slots, save_slots, slot_label_layout, slot_points
     from .lens_correction import LensCorrection
     from .routes import load_entries, load_road_areas, load_routes, save_routes
 except ImportError:
     from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
-    from detection import load_slots, save_slots, slot_points
+    from detection import load_slots, save_slots, slot_label_layout, slot_points
     from lens_correction import LensCorrection
     from routes import load_entries, load_road_areas, load_routes, save_routes
 
@@ -47,11 +47,18 @@ SIDEBAR_PADDING = 32
 MIN_SLOT_DEPTH = 20
 MAX_SLOT_DEPTH = 260
 DEFAULT_SLOT_DEPTH = 90
+MIN_DEPTH_RATIO = 0.03
+DEFAULT_DEPTH_RATIO = 0.125
+MAX_DEPTH_RATIO = 0.60
 SIDEBAR_DEPTH_CONTROLS = (
     ("horizontal", "H", "horizontal depth", 384),
     ("vertical", "V", "vertical depth", 460),
 )
+SIDEBAR_ID_SCALE_Y = 536
 SIDEBAR_ACTION_Y = 652
+MIN_ID_SCALE_PERCENT = 50
+DEFAULT_ID_SCALE_PERCENT = 100
+MAX_ID_SCALE_PERCENT = 200
 EDIT_SCALE_STEP = 1.08
 DELETE_KEYS = (127, 65535, 3014656)
 
@@ -59,6 +66,16 @@ DELETE_KEYS = (127, 65535, 3014656)
 def is_delete_key(raw_key, key):
     """Accept Delete from OpenCV's platform-specific key code formats."""
     return raw_key in DELETE_KEYS or key in (ord("d"), ord("D"))
+
+
+def depth_limits_for_shape(image_shape, orientation):
+    """Return a resolution-aware depth slider range for a row orientation."""
+    height, width = image_shape[:2]
+    perpendicular_size = height if orientation == "horizontal" else width
+    minimum = max(MIN_SLOT_DEPTH, int(round(perpendicular_size * MIN_DEPTH_RATIO)))
+    default = max(minimum, int(round(perpendicular_size * DEFAULT_DEPTH_RATIO)))
+    maximum = max(default + 1, int(round(perpendicular_size * MAX_DEPTH_RATIO)))
+    return minimum, default, maximum
 
 
 def generate_line_slots(start, end, count, style, slot_depth, next_id):
@@ -181,6 +198,9 @@ class SlotSelector:
         self.parking_style = STYLE_ONE_SIDE
         self.horizontal_line_depth = DEFAULT_SLOT_DEPTH
         self.vertical_line_depth = DEFAULT_SLOT_DEPTH
+        self.id_scale_percent = DEFAULT_ID_SCALE_PERCENT
+        self.line_preview_endpoint = None
+        self.pending_line_layout = None
         self.selected_slot_index = None
         self.dragged_corner = None
         self.corner_drag_started = False
@@ -201,6 +221,8 @@ class SlotSelector:
             print(self.camera.last_error)
             return False
         self.base_image = self.lens_correction.apply(frame).copy()
+        _, self.horizontal_line_depth, _ = self.depth_limits("horizontal")
+        _, self.vertical_line_depth, _ = self.depth_limits("vertical")
         self.redraw()
         return True
 
@@ -222,14 +244,17 @@ class SlotSelector:
         cv2.addWeighted(slot_overlay, 0.62, self.image, 0.38, 0, self.image)
         for index, slot in enumerate(self.slots):
             color = ENTRY_COLOR if index == self.selected_slot_index else SLOT_COLOR
-            x, y = slot["x"], slot["y"]
             label = str(slot["id"])
+            label_position, label_scale = slot_label_layout(
+                slot, label, max_scale=1.25, thickness=2,
+                scale_multiplier=self.id_scale_percent / 100,
+            )
             cv2.putText(
                 self.image,
                 label,
-                (x + 5, y + 17),
+                label_position,
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.72,
+                label_scale,
                 color,
                 2,
                 cv2.LINE_AA,
@@ -241,7 +266,22 @@ class SlotSelector:
             cv2.circle(self.image, point, 6, ENTRY_COLOR, -1, cv2.LINE_AA)
         if len(self.line_points) == 2:
             cv2.line(self.image, self.line_points[0], self.line_points[1], ENTRY_COLOR, 3, cv2.LINE_AA)
+        self._draw_pending_line_layout()
         self._draw_help()
+
+    def _draw_pending_line_layout(self):
+        """Draw the uncommitted row using the current live depth control."""
+        if self.mode != MODE_LINE or self.pending_line_layout is None:
+            return
+        start, end, count = self.pending_line_layout
+        preview_slots = generate_line_slots(
+            start, end, count, self.parking_style, self.depth_for_line(start, end), lambda: "preview",
+        )
+        overlay = self.image.copy()
+        cv2.line(overlay, start, end, PENDING_COLOR, 2, cv2.LINE_AA)
+        for slot in preview_slots:
+            cv2.polylines(overlay, [np.array(slot["points"], dtype=np.int32)], True, PENDING_COLOR, 2, cv2.LINE_AA)
+        cv2.addWeighted(overlay, 0.35, self.image, 0.65, 0, self.image)
 
     def _draw_entry_point(self):
         """Render the primary driver entry point as a labeled yellow point."""
@@ -291,9 +331,13 @@ class SlotSelector:
         for control, key, label, control_y in SIDEBAR_DEPTH_CONTROLS:
             value = self.horizontal_line_depth if control == "horizontal" else self.vertical_line_depth
             self._draw_depth_control(key, label, value, SIDEBAR_PADDING, control_y)
+        self._draw_id_scale_control(SIDEBAR_PADDING, SIDEBAR_ID_SCALE_Y)
         hint_lines = {
             MODE_MANUAL: ("Click four corners", "around one parking slot"),
-            MODE_LINE: ("Click the first and last", "point of a parking row"),
+            MODE_LINE: (
+                ("Adjust H/V, then C or Enter", "to commit the ghost row")
+                if self.pending_line_layout else ("Click the first and last", "point of a parking row")
+            ),
             MODE_EDIT: ("Click a slot to select it", "then drag it or a corner"),
             MODE_ENTRY: ("Click to place or replace E1", "Drag the point to move it", "D/Del removes E1"),
         }[self.mode]
@@ -332,7 +376,9 @@ class SlotSelector:
     def _draw_depth_control(self, key, label, value, x, y):
         """Draw a compact in-canvas replacement for the native trackbars."""
         track_start, track_end = x, SIDEBAR_WIDTH - SIDEBAR_PADDING
-        ratio = (value - MIN_SLOT_DEPTH) / (MAX_SLOT_DEPTH - MIN_SLOT_DEPTH)
+        control = "horizontal" if key == "H" else "vertical"
+        minimum, _, maximum = self.depth_limits(control)
+        ratio = (value - minimum) / max(1, maximum - minimum)
         handle_x = int(track_start + ratio * (track_end - track_start))
         cv2.putText(self.image, f"{key}  {label}", (x, y - 26), cv2.FONT_HERSHEY_SIMPLEX, 0.72, UI_MUTED_TEXT, 1, cv2.LINE_AA)
         cv2.putText(self.image, f"{value}px", (track_end - 84, y - 26), cv2.FONT_HERSHEY_SIMPLEX, 0.72, UI_TEXT, 1, cv2.LINE_AA)
@@ -340,19 +386,42 @@ class SlotSelector:
         cv2.line(self.image, (track_start, y), (handle_x, y), UI_ACCENT, 4, cv2.LINE_AA)
         cv2.circle(self.image, (handle_x, y), 10, UI_ACCENT, -1, cv2.LINE_AA)
 
+    def _draw_id_scale_control(self, x, y):
+        """Draw the live Parking ID font-size control."""
+        track_end = SIDEBAR_WIDTH - SIDEBAR_PADDING
+        ratio = (self.id_scale_percent - MIN_ID_SCALE_PERCENT) / (MAX_ID_SCALE_PERCENT - MIN_ID_SCALE_PERCENT)
+        handle_x = int(x + ratio * (track_end - x))
+        cv2.putText(self.image, "PARKING ID SIZE", (x, y - 26), cv2.FONT_HERSHEY_SIMPLEX, 0.72, UI_MUTED_TEXT, 1, cv2.LINE_AA)
+        cv2.putText(self.image, f"{self.id_scale_percent}%", (track_end - 84, y - 26), cv2.FONT_HERSHEY_SIMPLEX, 0.72, UI_TEXT, 1, cv2.LINE_AA)
+        cv2.line(self.image, (x, y), (track_end, y), (87, 108, 94), 2, cv2.LINE_AA)
+        cv2.line(self.image, (x, y), (handle_x, y), ENTRY_COLOR, 4, cv2.LINE_AA)
+        cv2.circle(self.image, (handle_x, y), 10, ENTRY_COLOR, -1, cv2.LINE_AA)
+
     def _depth_control_at(self, x, y):
         for control, _, _, control_y in SIDEBAR_DEPTH_CONTROLS:
             if SIDEBAR_PADDING - 16 <= x <= SIDEBAR_WIDTH - SIDEBAR_PADDING + 16 and control_y - 24 <= y <= control_y + 24:
                 return control
         return None
 
+    def _id_scale_control_at(self, x, y):
+        return (
+            SIDEBAR_PADDING - 16 <= x <= SIDEBAR_WIDTH - SIDEBAR_PADDING + 16
+            and SIDEBAR_ID_SCALE_Y - 24 <= y <= SIDEBAR_ID_SCALE_Y + 24
+        )
+
     def _set_depth_from_position(self, control, x):
         ratio = min(1.0, max(0.0, (x - SIDEBAR_PADDING) / (SIDEBAR_WIDTH - 2 * SIDEBAR_PADDING)))
-        value = round(MIN_SLOT_DEPTH + ratio * (MAX_SLOT_DEPTH - MIN_SLOT_DEPTH))
+        minimum, _, maximum = self.depth_limits(control)
+        value = round(minimum + ratio * (maximum - minimum))
         if control == "horizontal":
             self.set_horizontal_line_depth(value)
         else:
             self.set_vertical_line_depth(value)
+
+    def _set_id_scale_from_position(self, x):
+        ratio = min(1.0, max(0.0, (x - SIDEBAR_PADDING) / (SIDEBAR_WIDTH - 2 * SIDEBAR_PADDING)))
+        self.id_scale_percent = round(MIN_ID_SCALE_PERCENT + ratio * (MAX_ID_SCALE_PERCENT - MIN_ID_SCALE_PERCENT))
+        self.redraw()
 
     def on_mouse(self, event, x, y, flags, param):
         if event == cv2.EVENT_LBUTTONDOWN:
@@ -360,8 +429,15 @@ class SlotSelector:
             if self.active_depth_control:
                 self._set_depth_from_position(self.active_depth_control, x)
                 return
+            if self._id_scale_control_at(x, y):
+                self.active_depth_control = "id-scale"
+                self._set_id_scale_from_position(x)
+                return
         if event == cv2.EVENT_MOUSEMOVE and self.active_depth_control and flags & cv2.EVENT_FLAG_LBUTTON:
-            self._set_depth_from_position(self.active_depth_control, x)
+            if self.active_depth_control == "id-scale":
+                self._set_id_scale_from_position(x)
+            else:
+                self._set_depth_from_position(self.active_depth_control, x)
             return
         if event == cv2.EVENT_LBUTTONUP and self.active_depth_control:
             self.active_depth_control = None
@@ -384,9 +460,12 @@ class SlotSelector:
         if event != cv2.EVENT_LBUTTONDOWN:
             return
         if self.mode == MODE_LINE:
+            if self.pending_line_layout is not None:
+                print("Adjust the ghost row with H/V, then press C or Enter to commit it.")
+                return
             self.line_points.append((x, y))
             if len(self.line_points) == 2:
-                self.add_line_layout()
+                self.prepare_line_layout()
                 self.line_points = []
             self.redraw()
             return
@@ -396,12 +475,25 @@ class SlotSelector:
             self.points = []
         self.redraw()
 
-    def add_line_layout(self):
+    def prepare_line_layout(self):
+        """Collect a count and keep the generated row as a live ghost preview."""
         count = self.ask_slot_count()
         if count is None:
             print("Parking line cancelled.")
             return
         start, end = self.line_points
+        if not generate_line_slots(start, end, count, self.parking_style, self.depth_for_line(start, end), lambda: "preview"):
+            print("Parking line ignored: line is too short for the requested slots.")
+            return
+        self.pending_line_layout = (start, end, count)
+        print("Ghost row ready. Adjust H/V depth, then press C or Enter to commit it.")
+
+    def commit_pending_line_layout(self):
+        """Persist the current ghost row using its live depth value."""
+        if self.pending_line_layout is None:
+            print("No ghost row is ready to commit.")
+            return
+        start, end, count = self.pending_line_layout
         slot_depth = self.depth_for_line(start, end)
         used_ids = {slot["id"] for slot in self.slots}
 
@@ -418,7 +510,20 @@ class SlotSelector:
             return
         self._remember()
         self.slots.extend(generated)
+        self.pending_line_layout = None
+        self.line_preview_endpoint = None
+        self.redraw()
         print(f"Added {len(generated)} parking slots.")
+
+    def cancel_pending_line_layout(self):
+        if self.pending_line_layout is None:
+            return False
+        self.pending_line_layout = None
+        self.line_points = []
+        self.line_preview_endpoint = None
+        self.redraw()
+        print("Ghost row cancelled.")
+        return True
 
     def depth_for_line(self, start, end):
         dx = abs(end[0] - start[0])
@@ -488,6 +593,8 @@ class SlotSelector:
         self.slots = []
         self.points = []
         self.line_points = []
+        self.line_preview_endpoint = None
+        self.pending_line_layout = None
         self.selected_slot_index = None
         self.redraw()
         print("All parking slots cleared. The entry point is preserved.")
@@ -506,6 +613,8 @@ class SlotSelector:
         self.mode = mode
         self.points = []
         self.line_points = []
+        self.line_preview_endpoint = None
+        self.pending_line_layout = None
         self.entry_drag_active = False
         if mode != MODE_EDIT:
             self.selected_slot_index = None
@@ -519,12 +628,20 @@ class SlotSelector:
         print(f"Selector mode: {mode}")
 
     def set_horizontal_line_depth(self, value):
-        self.horizontal_line_depth = max(MIN_SLOT_DEPTH, min(MAX_SLOT_DEPTH, int(value)))
+        minimum, _, maximum = self.depth_limits("horizontal")
+        self.horizontal_line_depth = max(minimum, min(maximum, int(value)))
         self.redraw()
 
     def set_vertical_line_depth(self, value):
-        self.vertical_line_depth = max(MIN_SLOT_DEPTH, min(MAX_SLOT_DEPTH, int(value)))
+        minimum, _, maximum = self.depth_limits("vertical")
+        self.vertical_line_depth = max(minimum, min(maximum, int(value)))
         self.redraw()
+
+    def depth_limits(self, orientation):
+        """Use the camera dimension perpendicular to the prospective row."""
+        if self.base_image is None:
+            return MIN_SLOT_DEPTH, DEFAULT_SLOT_DEPTH, MAX_SLOT_DEPTH
+        return depth_limits_for_shape(self.base_image.shape, orientation)
 
     def _remember(self):
         self.history.append([dict(slot, points=[list(point) for point in slot.get("points", [])]) for slot in self.slots])
@@ -682,14 +799,14 @@ class SlotSelector:
         cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
         cv2.setMouseCallback(WINDOW_NAME, self.on_mouse)
         print(f"Click four corners in manual mode, press L for slot-row generation, or E to define the entry point ({self.lens_correction.status_label}).")
-        print("M manual | L slot row | X edit | E entry point | 1 one-side | 2 two-sides | S save | U undo | D/Del delete | Q/Esc quit")
+        print("M manual | L slot row | C/Enter commit ghost row | U cancel/undo | X edit | E entry point | S save | Q/Esc quit")
 
         try:
             while True:
                 cv2.imshow(WINDOW_NAME, self.image)
                 raw_key = cv2.waitKeyEx(20)
                 key = raw_key & 0xFF
-                if key in (ord("q"), 27):
+                if key == ord("q") or (key == 27 and self.pending_line_layout is None):
                     break
                 if key == ord("s"):
                     self.save()
@@ -709,8 +826,11 @@ class SlotSelector:
                     self.parking_style = STYLE_TWO_SIDES
                     self.redraw()
                     print("Parking style: two sides")
-                elif key in (ord("u"), 8):
-                    self.undo()
+                elif key in (ord("u"), 8, 27):
+                    if not self.cancel_pending_line_layout():
+                        self.undo()
+                elif key in (ord("c"), ord("C"), 13):
+                    self.commit_pending_line_layout()
                 elif is_delete_key(raw_key, key):
                     if self.mode == MODE_ENTRY:
                         self.delete_entry_point()
