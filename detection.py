@@ -12,10 +12,16 @@ MIN_YOLO_CONFIDENCE = 0.35
 MIN_SLOT_INTERSECTION_RATIO = 0.20
 MIN_BOX_INTERSECTION_RATIO = 0.30
 PROJECT_ROOT = Path(__file__).resolve().parent
-CUSTOM_MODEL_PATH = PROJECT_ROOT / "besttc.pt"
+CAMERA_MODEL_PATH = PROJECT_ROOT / "besttc.pt"
 VIDEO_MODEL_PATH = PROJECT_ROOT / "bestvd.pt"
 BASE_MODEL_PATH = PROJECT_ROOT / "yolov8n.pt"
-DEFAULT_MODEL_PATH = CUSTOM_MODEL_PATH if CUSTOM_MODEL_PATH.exists() else BASE_MODEL_PATH
+DEFAULT_MODEL_PATH = CAMERA_MODEL_PATH
+
+
+def default_model_path_for_source(source):
+    """Return available source-specific YOLO weights, falling back to YOLOv8n."""
+    preferred_path = CAMERA_MODEL_PATH if isinstance(source, int) else VIDEO_MODEL_PATH
+    return preferred_path if preferred_path.exists() else BASE_MODEL_PATH
 
 
 def slot_id(slot, index):

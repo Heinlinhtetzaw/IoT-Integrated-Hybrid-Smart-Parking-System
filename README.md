@@ -17,7 +17,7 @@ A Python/OpenCV desktop application for monitoring parking-slot occupancy from a
 - Python 3.9 or newer
 - A webcam or local video file
 - `opencv-python`, `numpy`, and `ultralytics` for AI detection
-- YOLO weights: `besttc.pt` is preferred when present; otherwise `yolov8n.pt` is used
+- YOLO weights: cameras use `besttc.pt` by default and local videos use `bestvd.pt`; if either source-specific file is absent, the app automatically falls back to `yolov8n.pt`.
 
 Install dependencies:
 
@@ -90,7 +90,7 @@ The default `--driver-layout camera` view uses source-space geometry. `--driver-
 
 **Traditional** applies adaptive thresholding and measures the white-pixel density inside each slot polygon. The threshold uses density units (white pixels per 10,000 valid ROI pixels), so it remains comparable across differently sized parking slots. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
 
-**AI-Powered** runs YOLO once per frame, then matches supported vehicle detections to slot polygons using center and overlap checks. The dashboard can switch between `besttc.pt` and `yolov8n.pt`; loading a video through the dashboard selects `bestvd.pt`, so that file must be present for AI detection in that workflow. Pass `--model` to select a model at startup.
+**AI-Powered** runs YOLO once per frame, then matches supported vehicle detections to slot polygons using center and overlap checks. Cameras 1 and 2 use `besttc.pt` by default, while **Load Video** uses `bestvd.pt` by default. If the source-specific default is absent, the app automatically loads `yolov8n.pt` instead. The dashboard model control switches between the active source's default weights and `yolov8n.pt`. Pass `--model` to select a model at startup.
 
 By default, a state change requires three consistent frames. Change this with `--smoothing-frames`.
 
@@ -148,8 +148,7 @@ analytics.py                Smoothing, events, and durations
 dashboard.py                Administrator dashboard and Guidance editor
 driver_display.py           Driver-facing availability renderer
 slots_selection_section.py  Parking-slot authoring tool
-roads_selection_section.py  Legacy standalone road-route authoring tool
-routes.py                   Route and entry-point persistence helpers
+routes.py                   Entry-point persistence and legacy route-data helpers
 lens_correction.py          Source-specific lens correction
 calibrate_*.py              Checkerboard calibration helpers
 parking_slots.json          Saved parking-slot ROI data

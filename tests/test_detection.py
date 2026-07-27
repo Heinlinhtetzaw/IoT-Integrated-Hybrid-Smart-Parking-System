@@ -9,7 +9,15 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from calibration import TraditionalCalibration, load_global_threshold, save_global_threshold
-from detection import TraditionalDetectionEngine, YOLODetectionEngine, normalize_slots
+from detection import (
+    BASE_MODEL_PATH,
+    CAMERA_MODEL_PATH,
+    VIDEO_MODEL_PATH,
+    TraditionalDetectionEngine,
+    YOLODetectionEngine,
+    default_model_path_for_source,
+    normalize_slots,
+)
 
 
 class _ArrayLike:
@@ -48,6 +56,20 @@ class _Model:
 
 
 class FourPointRoiTests(unittest.TestCase):
+    def test_source_specific_default_model_paths(self):
+        self.assertEqual(default_model_path_for_source(1), CAMERA_MODEL_PATH)
+        self.assertEqual(default_model_path_for_source(2), CAMERA_MODEL_PATH)
+        self.assertEqual(default_model_path_for_source("data/parking-demo.mp4"), VIDEO_MODEL_PATH)
+
+    def test_default_model_falls_back_to_base_model_when_preferred_model_is_absent(self):
+        missing_camera_model = Path("missing-camera-model-for-test.pt")
+        missing_video_model = Path("missing-video-model-for-test.pt")
+        with patch("detection.CAMERA_MODEL_PATH", missing_camera_model), patch(
+            "detection.VIDEO_MODEL_PATH", missing_video_model
+        ):
+            self.assertEqual(default_model_path_for_source(1), BASE_MODEL_PATH)
+            self.assertEqual(default_model_path_for_source("parking-demo.mp4"), BASE_MODEL_PATH)
+
     def test_yolo_switch_model_clears_previous_state_when_file_is_missing(self):
         engine = YOLODetectionEngine.__new__(YOLODetectionEngine)
         engine.model = object()

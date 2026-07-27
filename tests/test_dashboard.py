@@ -85,6 +85,7 @@ class DashboardControlTests(unittest.TestCase):
             camera_running=False,
             yolo_available=True,
             ai_model_label="besttc.pt",
+            ai_default_model_label="besttc.pt",
         )
 
         self.assertIn(ACTION_MODEL, renderer.buttons)

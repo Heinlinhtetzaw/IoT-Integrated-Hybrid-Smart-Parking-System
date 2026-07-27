@@ -26,7 +26,7 @@ Traditional detection uses adaptive thresholding and compares normalized white-p
 
 Traditional calibration is administrator-labelled and is isolated in `calibration.py`. The operator selects any known empty slots in the preview and captures 30 frames, then repeats for any known occupied slots; the sets can differ. Starting a new empty capture resets the prior calibration session. The application pools normalized densities, takes the empty 95th percentile and occupied 5th percentile, and recommends their midpoint only when the ranges separate. Completion updates the live global value. `APPLY REC` persists the global value in `traditional_calibration.json`; manual `-` / `+` adjustments are applied before persistence.
 
-At startup, AI mode prefers root-level `besttc.pt` when it exists and otherwise uses `yolov8n.pt`. The `--model` option overrides that selection. Selecting **Load Video** in the dashboard switches the AI engine to `bestvd.pt`; the application reports AI offline if that weights file is absent.
+AI mode selects weights from the active source: Camera 1 and Camera 2 use root-level `besttc.pt`, while **Load Video** uses `bestvd.pt`. If the source-specific default is absent, it automatically falls back to `yolov8n.pt`. The dashboard model control switches between that source-specific default and `yolov8n.pt`. The `--model` option selects a model at startup. The application reports AI offline only when its explicitly selected weights file is absent or cannot be loaded.
 
 ## Sources and calibration
 
@@ -40,7 +40,7 @@ Lens correction is disabled by default. When enabled, a matching source profile 
 
 The slot editor's **Entry Point** mode places and refines the primary driver entry marker without changing slots. The dashboard no longer exposes a Guidance button; its `V` shortcut and legacy editor remain for compatibility with existing advanced configuration. The normal driver layout is `camera`, which preserves a uniform source-space scale and always displays the physical entry marker. Custom-layout flags and persisted layout state remain supported for compatibility; they do not alter detection geometry.
 
-`roads_selection_section.py` and the road helpers in `routes.py` remain for legacy route authoring and compatibility. The current dashboard guidance workflow does not render or use road routes for its recommendation.
+The route helpers in `routes.py` retain compatibility with existing route data, while the current dashboard guidance workflow uses only entry points and does not render or use road routes for its recommendation.
 
 ## Development notes
 

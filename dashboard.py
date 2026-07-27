@@ -140,6 +140,7 @@ class DashboardRenderer:
         camera_error="",
         yolo_available=False,
         ai_model_label="besttc.pt",
+        ai_default_model_label="besttc.pt",
         traditional_summary=(0, 0, 0),
         driver_alignment_threshold=10,
         vehicle_boxes=(),
@@ -189,6 +190,7 @@ class DashboardRenderer:
             driver_alignment_threshold,
             yolo_available,
             ai_model_label,
+            ai_default_model_label,
             traditional_summary,
             stats_right,
             controls_right,
@@ -410,6 +412,7 @@ class DashboardRenderer:
         driver_alignment_threshold,
         yolo_available,
         ai_model_label,
+        ai_default_model_label,
         traditional_summary,
         left,
         right,
@@ -505,7 +508,12 @@ class DashboardRenderer:
                 CYAN,
             )
             return
-        next_model = "USE YOLOV8N.PT" if str(ai_model_label).lower() == "besttc.pt" else "USE BESTTC.PT"
+        default_model_name = str(ai_default_model_label).upper()
+        next_model = (
+            "USE YOLOV8N.PT"
+            if str(ai_model_label).lower() == str(ai_default_model_label).lower()
+            else f"USE {default_model_name}"
+        )
         self._button(
             canvas,
             ACTION_MODEL,

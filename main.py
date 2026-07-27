@@ -43,8 +43,7 @@ try:
         MODE_AI,
         MODE_TRADITIONAL,
         BASE_MODEL_PATH,
-        CUSTOM_MODEL_PATH,
-        VIDEO_MODEL_PATH,
+        default_model_path_for_source,
         TraditionalDetectionEngine,
         clipped_slot_polygon,
         YOLODetectionEngine,
@@ -94,8 +93,7 @@ except ImportError:
         MODE_AI,
         MODE_TRADITIONAL,
         BASE_MODEL_PATH,
-        CUSTOM_MODEL_PATH,
-        VIDEO_MODEL_PATH,
+        default_model_path_for_source,
         TraditionalDetectionEngine,
         clipped_slot_polygon,
         YOLODetectionEngine,
@@ -150,7 +148,8 @@ class SmartParkingApp:
         self.traditional_calibration = TraditionalCalibration()
         self.calibration_selection_label = None
         self.calibration_selected_slot_ids = set()
-        self.ai_engine = YOLODetectionEngine(model_path=model_path) if model_path else YOLODetectionEngine()
+        initial_model_path = model_path or default_model_path_for_source(self.camera.source)
+        self.ai_engine = YOLODetectionEngine(model_path=initial_model_path)
         self.dashboard = DashboardRenderer(width, height)
         self.driver_display = DriverDisplayRenderer(
             driver_width,
@@ -214,6 +213,7 @@ class SmartParkingApp:
         self.lens_correction = LensCorrection(
             self.camera.source, self.lens_calibration_path, self.lens_correction.enabled
         )
+        self.use_ai_model(default_model_path_for_source(self.camera.source))
         self._reset_detection_state()
         self.start_camera()
 
@@ -240,7 +240,6 @@ class SmartParkingApp:
             root.destroy()
         if filename:
             self.set_source(filename)
-            self.use_ai_model(VIDEO_MODEL_PATH)
 
     def use_ai_model(self, model_path):
         loaded = self.ai_engine.switch_model(model_path)
@@ -309,7 +308,8 @@ class SmartParkingApp:
 
     def switch_ai_model(self):
         current_model = self.ai_engine.model_path.resolve()
-        next_model = BASE_MODEL_PATH if current_model == CUSTOM_MODEL_PATH.resolve() else CUSTOM_MODEL_PATH
+        default_model_path = default_model_path_for_source(self.camera.source)
+        next_model = BASE_MODEL_PATH if current_model == default_model_path.resolve() else default_model_path
         self.use_ai_model(next_model)
 
     def toggle_driver_layout(self):
@@ -624,6 +624,7 @@ class SmartParkingApp:
             camera_error=error,
             yolo_available=self.ai_engine.available,
             ai_model_label=self.ai_engine.model_path.name,
+            ai_default_model_label=default_model_path_for_source(self.camera.source).name,
             traditional_summary=traditional_stats(self.traditional_results),
             driver_alignment_threshold=self.driver_display.alignment_threshold,
             vehicle_boxes=vehicle_boxes,
@@ -874,7 +875,7 @@ def build_parser():
     parser.add_argument(
         "--model",
         default=None,
-        help="YOLO model path for AI mode; defaults to besttc.pt when present, otherwise yolov8n.pt",
+        help="YOLO model path for AI mode; defaults to besttc.pt for cameras and bestvd.pt for videos, with yolov8n.pt fallback",
     )
     return parser
 

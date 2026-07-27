@@ -26,7 +26,7 @@ Without `--autostart`, open the dashboard first and select **Start Camera**. The
 
 ## Switch sources in the dashboard
 
-Click the active source selector in the dashboard header to open its dropdown. Choose **Camera 1** or **Camera 2** to switch directly to that OpenCV camera index, or choose **Load Video** to select a local video file. The current source is released before the newly selected one opens. Video files loop during monitoring. Loading video through the dashboard also selects `bestvd.pt` for AI mode; switch the model or provide that file before using AI detection.
+Click the active source selector in the dashboard header to open its dropdown. Choose **Camera 1** or **Camera 2** to switch directly to that OpenCV camera index, or choose **Load Video** to select a local video file. The current source is released before the newly selected one opens. Video files loop during monitoring. Cameras use `besttc.pt` for AI mode and loaded videos use `bestvd.pt`; if that source-specific model is absent, the app falls back to `yolov8n.pt`. The model control can switch either source to `yolov8n.pt`.
 
 ## How the source is opened
 
