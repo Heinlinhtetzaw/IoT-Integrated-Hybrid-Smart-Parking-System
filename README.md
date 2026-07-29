@@ -92,7 +92,7 @@ The driver map includes a subtle dotted straight-ahead line from the configured 
 
 **Traditional** applies adaptive thresholding and measures the white-pixel density inside each slot polygon. The threshold uses density units (white pixels per 10,000 valid ROI pixels), so it remains comparable across differently sized parking slots. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
 
-**AI-Powered** runs YOLO once per frame, then matches supported vehicle detections to slot polygons using center and overlap checks. Cameras 1 and 2 use `besttc.pt` by default, while **Load Video** uses `bestvd.pt` by default. If the source-specific default is absent, the app automatically loads `yolov8n.pt` instead. The dashboard model control switches between the active source's default weights and `yolov8n.pt`. Pass `--model` to select a model at startup.
+**AI-Powered** runs YOLO once per frame, then matches supported vehicle detections to slot polygons using center and overlap checks. Cameras 1 and 2 use `besttc.pt` by default, while **Load Video** uses `bestvd.pt` by default. The Load Video file picker opens in the project's `data/` folder. If the source-specific default is absent, the app automatically loads `yolov8n.pt` instead. The dashboard model control switches between the active source's default weights and `yolov8n.pt`. Pass `--model` to select a model at startup.
 
 By default, a state change requires three consistent frames. Change this with `--smoothing-frames`.
 
@@ -100,7 +100,7 @@ By default, a state change requires three consistent frames. Change this with `-
 
 In **Traditional** mode, use **CAP EMPTY** and click several slots that are known to be empty in the video preview; then select **START EMPTY** to begin a fresh 30-frame calibration session. Repeat with **CAP OCC** for any currently occupied slots. The two selections do not need to contain the same slot IDs. Cyan outlines show the selected slots.
 
-The application uses the empty 95th-percentile density and occupied 5th-percentile density to create one recommendation when the ranges separate safely. The threshold label changes to **REC. THRESHOLD** and updates live. Use `-` / `+` for a final administrator adjustment, then select **APPLY REC** to persist the one global threshold in `traditional_calibration.json`. If the ranges overlap, no recommendation is shown: capture more representative empty and occupied examples instead. Existing optional per-slot `traditional_threshold` values are preserved in slot data but are not used by the global workflow.
+The application uses the empty 95th-percentile density and occupied 5th-percentile density to create one recommendation when the ranges separate safely. The threshold label changes to **REC. THRESHOLD** and updates live. Use `-` / `+` for a final administrator adjustment, then select **APPLY REC** to persist the one global threshold in `traditional_calibration.json`. If the ranges overlap, a warning states that the recommendation cannot be calculated and displays both observed ranges (for example, `EMPTY: 200-550; OCC: 500-900`); capture more representative examples instead. The Recent Events area always shows three entries and can be scrolled with the mouse wheel or its scrollbar. Existing optional per-slot `traditional_threshold` values are preserved in slot data but are not used by the global workflow.
 
 ## Optional fisheye correction
 

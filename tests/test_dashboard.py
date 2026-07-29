@@ -110,6 +110,19 @@ class DashboardControlTests(unittest.TestCase):
         self.assertEqual(canvas.shape[:2], (620, 900))
         self.assertIn(ACTION_APPLY_CALIBRATION, renderer.buttons)
 
+    def test_recent_events_always_show_three_rows_and_scroll(self):
+        renderer = DashboardRenderer(width=900, height=620)
+        analytics = _AnalyticsStub()
+        analytics.events = [f"Event {index}" for index in range(4)]
+
+        renderer.render(None, [], [], analytics, "Traditional", 650, 0, "Camera 1", False)
+
+        self.assertEqual(renderer.visible_event_rows, 3)
+        self.assertEqual(renderer.visible_events, ["Event 3", "Event 2", "Event 1"])
+        self.assertIsNotNone(renderer.event_scrollbar_rect)
+        renderer.scroll_events(1)
+        self.assertEqual(renderer.event_scroll_offset, 1)
+
     def test_traditional_mode_shows_calibration_row_inside_controls(self):
         renderer = DashboardRenderer(width=900, height=620)
         renderer.render(None, [], [], _AnalyticsStub(), "Traditional", 650, 0, "Camera 1", False)

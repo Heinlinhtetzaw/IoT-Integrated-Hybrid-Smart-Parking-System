@@ -230,6 +230,7 @@ class SmartParkingApp:
         try:
             filename = filedialog.askopenfilename(
                 title="Load parking video",
+                initialdir=BASE_DIR / "data",
                 filetypes=[
                     ("Video files", "*.mp4 *.avi *.mov *.mkv *.wmv"),
                     ("All files", "*.*"),
@@ -632,7 +633,7 @@ class SmartParkingApp:
             calibration_selected_slot_ids=self.calibration_selected_slot_ids,
             calibration_capturing=self.traditional_calibration.capturing,
             calibration_remaining_frames=self.traditional_calibration.remaining_frames,
-            calibration_recommendation=self.traditional_calibration.global_suggestion(),
+            calibration_recommendation=self.traditional_calibration.recommendation(),
         )
 
     def render_driver_display(self):

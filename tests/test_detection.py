@@ -133,6 +133,21 @@ class FourPointRoiTests(unittest.TestCase):
             "occupied": {"slots": 1, "frames": 2},
         })
 
+    def test_traditional_calibration_reports_overlapping_ranges(self):
+        calibration = TraditionalCalibration(frames_per_capture=2)
+        calibration.start_capture("empty", ["P1"])
+        calibration.ingest([{"slot_id": "P1", "normalized_score": 200, "score": 200}])
+        calibration.ingest([{"slot_id": "P1", "normalized_score": 550, "score": 550}])
+        calibration.start_capture("occupied", ["P2"])
+        calibration.ingest([{"slot_id": "P2", "normalized_score": 500, "score": 500}])
+        calibration.ingest([{"slot_id": "P2", "normalized_score": 900, "score": 900}])
+
+        recommendation = calibration.recommendation()
+
+        self.assertFalse(recommendation["ready"])
+        self.assertEqual(recommendation["empty_range"], (200, 550))
+        self.assertEqual(recommendation["occupied_range"], (500, 900))
+
     def test_traditional_detection_uses_roi_normalized_density(self):
         threshold = np.zeros((40, 40), dtype=np.uint8)
         threshold[2:12, 2:12] = 255

@@ -155,10 +155,12 @@ class DashboardRenderer:
         _rounded_rect(canvas, (margin, margin), (self.width - margin, self.height - margin), SURFACE, 24)
 
         header_bottom = 76
-        preview_bottom = int(self.height * 0.57)
+        # Keep space for the Traditional controls and a three-row event log at
+        # the minimum dashboard height.
+        preview_bottom = int(self.height * 0.51)
         # Traditional calibration adds one compact control row; reserve enough
         # vertical space for it even at the minimum dashboard height.
-        details_bottom = min(self.height - margin - 12, int(self.height * 0.88))
+        details_bottom = self.height - 118
         stats_right = int(self.width * 0.25)
         controls_right = int(self.width * 0.53)
         content_left = margin + 18
@@ -458,8 +460,28 @@ class DashboardRenderer:
         yolo_color = GREEN if yolo_available else RED
         if active_mode == "Traditional":
             threshold_top = button_top + 78
-            threshold_label = "REC. THRESHOLD" if calibration_recommendation is not None else "Threshold"
-            _put_text(canvas, threshold_label, (left + 12, threshold_top + 20), 0.42, MUTED, 1)
+            recommendation_ready = (
+                calibration_recommendation is not None
+                and not isinstance(calibration_recommendation, dict)
+            ) or (
+                isinstance(calibration_recommendation, dict)
+                and calibration_recommendation.get("ready", False)
+            )
+            if isinstance(calibration_recommendation, dict) and not recommendation_ready:
+                empty_low, empty_high = calibration_recommendation["empty_range"]
+                occupied_low, occupied_high = calibration_recommendation["occupied_range"]
+                _put_text(canvas, "REC. cannot calculate: ranges overlap.", (left + 12, threshold_top + 11), 0.31, AMBER, 1)
+                _put_text(
+                    canvas,
+                    f"EMPTY: {empty_low}-{empty_high}; OCC: {occupied_low}-{occupied_high}",
+                    (left + 12, threshold_top + 26),
+                    0.31,
+                    AMBER,
+                    1,
+                )
+            else:
+                threshold_label = "REC. THRESHOLD" if recommendation_ready else "Threshold"
+                _put_text(canvas, threshold_label, (left + 12, threshold_top + 20), 0.42, MUTED, 1)
             self._button(canvas, ACTION_THRESHOLD_DOWN, "-", (right - 137, threshold_top, right - 104, threshold_top + 29))
             self._button(canvas, ACTION_THRESHOLD, str(threshold), (right - 98, threshold_top, right - 51, threshold_top + 29), CYAN)
             self._button(canvas, ACTION_THRESHOLD_UP, "+", (right - 45, threshold_top, right - 12, threshold_top + 29))
@@ -503,7 +525,8 @@ class DashboardRenderer:
             self._button(
                 canvas,
                 ACTION_APPLY_CALIBRATION,
-                f"APPLY REC {calibration_recommendation}" if calibration_recommendation is not None else "APPLY",
+                f"APPLY REC {calibration_recommendation['threshold'] if isinstance(calibration_recommendation, dict) else calibration_recommendation}"
+                if recommendation_ready else "APPLY",
                 (button_left + 2 * (calibration_width + gap), calibration_top, button_right, calibration_top + 27),
                 CYAN,
             )
@@ -579,8 +602,7 @@ class DashboardRenderer:
     def _draw_footer(self, canvas, events, fps, left, right, top):
         _put_text(canvas, "RECENT EVENTS", (left + 12, top + 25), 0.44, TEXT, 1)
         _put_text(canvas, f"FPS {fps:4.1f}", (right - 74, top + 25), 0.42, CYAN, 1)
-        available_rows = max(1, (self.height - top - 45) // 22)
-        self.visible_event_rows = min(3, available_rows)
+        self.visible_event_rows = 3
         self.event_count = len(events)
         latest_event = events[-1] if events else None
         if latest_event != self._last_event_token:

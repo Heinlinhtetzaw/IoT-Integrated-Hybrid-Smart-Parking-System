@@ -71,6 +71,8 @@ class TraditionalCalibration:
                 "threshold": None,
                 "empty_upper": empty_upper,
                 "occupied_lower": occupied_lower,
+                "empty_range": (min(empty_scores), max(empty_scores)),
+                "occupied_range": (min(occupied_scores), max(occupied_scores)),
             }
         return {
             "ready": True,

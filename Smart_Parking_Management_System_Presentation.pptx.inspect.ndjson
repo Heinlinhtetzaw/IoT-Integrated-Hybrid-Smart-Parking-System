@@ -1,0 +1,247 @@
+{"kind":"deck","id":"pr/gi6am4","name":"Deck"}
+{"kind":"layout","layoutId":"ce745833-36df-4197-ad3d-1c95d956e176","name":"Master","type":"master"}
+{"kind":"layout","layoutId":"91048077-9426-4bd5-ad8b-b231c9370994","name":"Title Slide","type":"title"}
+{"kind":"slide","id":"sl/9f8c7l","slide":1,"title":"SMART PARKING","textShapes":5}
+{"kind":"shape","id":"sh/l4f2h4na","slide":1,"bbox":[0,0,26,720]}
+{"kind":"textbox","id":"sh/yho3694z","slide":1,"text":"SMART PARKING\nMANAGEMENT SYSTEM","textPreview":"SMART PARKING | MANAGEMENT SYSTEM","textChars":31,"textLines":2,"bbox":[72,120,740,170]}
+{"kind":"textbox","id":"sh/zixkfe5k","slide":1,"text":"Turning camera feeds into real-time parking intelligence","textPreview":"Turning camera feeds into real-time parking intelligence","textChars":56,"textLines":1,"bbox":[76,322,690,48]}
+{"kind":"shape","id":"sh/cf614zmt","slide":1,"bbox":[76,410,280,5]}
+{"kind":"textbox","id":"sh/xgf2d4ne","slide":1,"text":"Occupancy monitoring  •  Operator dashboard  •  Driver guidance","textPreview":"Occupancy monitoring  •  Operator dashboard  •  Driver guidance","textChars":63,"textLines":1,"bbox":[76,438,800,30]}
+{"kind":"shape","id":"sh/ad4j2p4n","slide":1,"bbox":[890,155,48,82]}
+{"kind":"shape","id":"sh/bexkbu58","slide":1,"bbox":[958,155,48,82]}
+{"kind":"shape","id":"sh/obm10zmx","slide":1,"bbox":[1026,155,48,82]}
+{"kind":"shape","id":"sh/pcv29kn2","slide":1,"bbox":[1094,155,48,82]}
+{"kind":"shape","id":"sh/d07ids32","slide":1,"bbox":[890,257,48,82]}
+{"kind":"shape","id":"sh/czyhkn2h","slide":1,"bbox":[958,257,48,82]}
+{"kind":"shape","id":"sh/ry50bilw","slide":1,"bbox":[1026,257,48,82]}
+{"kind":"shape","id":"sh/qxwzixkb","slide":1,"bbox":[1094,257,48,82]}
+{"kind":"shape","id":"sh/pwni9s3q","slide":1,"bbox":[890,359,48,82]}
+{"kind":"shape","id":"sh/4behgn2l","slide":1,"bbox":[958,359,48,82]}
+{"kind":"shape","id":"sh/3a507il0","slide":1,"bbox":[1026,359,48,82]}
+{"kind":"shape","id":"sh/i9wzedkf","slide":1,"bbox":[1094,359,48,82]}
+{"kind":"textbox","id":"sh/h8ny583u","slide":1,"text":"LIVE PARKING VIEW","textPreview":"LIVE PARKING VIEW","textChars":17,"textLines":1,"bbox":[884,510,310,22]}
+{"kind":"textbox","id":"sh/g7uhc329","slide":1,"text":"English presentation deck","textPreview":"English presentation deck","textChars":25,"textLines":1,"bbox":[76,626,350,26]}
+{"kind":"notes","id":"nt/9f8c7l","slide":1,"text":""}
+{"kind":"slide","id":"sl/f7jzk4","slide":2,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":10}
+{"kind":"textbox","id":"sh/i1wr6p0n","slide":2,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/54na14je","slide":2,"text":"Parking information is often invisible to drivers","textPreview":"Parking information is often invisible to drivers","textChars":49,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/43e98zit","slide":2,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/r6ps3e1k","slide":2,"text":"02","textPreview":"02","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"textbox","id":"sh/q5gra90z","slide":2,"text":"The issue is not only parking capacity. It is the lack of clear, real-time information.","textPreview":"The issue is not only parking capacity. It is the lack of clear, real-time information.","textChars":87,"textLines":1,"bbox":[52,194,1010,44]}
+{"kind":"shape","id":"sh/d87a5oja","slide":2,"bbox":[52,300,350,238]}
+{"kind":"shape","id":"sh/s7y9cjip","slide":2,"bbox":[52,300,350,7]}
+{"kind":"textbox","id":"sh/7al8ra10","slide":2,"text":"Drivers","textPreview":"Drivers","textChars":7,"textLines":1,"bbox":[74,330,306,34]}
+{"kind":"textbox","id":"sh/69cry5kf","slide":2,"text":"Spend time circling to find an empty space—especially when the car park is large, underground, or split across zones.","textPreview":"Spend time circling to find an empty space—especially when the car park is large, underground, or split across zones.","textChars":117,"textLines":1,"bbox":[74,380,306,140]}
+{"kind":"shape","id":"sh/ovm54zyt","slide":2,"bbox":[465,300,350,238]}
+{"kind":"shape","id":"sh/9wvmd4fe","slide":2,"bbox":[465,300,350,7]}
+{"kind":"textbox","id":"sh/mtkn2pgn","slide":2,"text":"Operators","textPreview":"Operators","textChars":9,"textLines":1,"bbox":[487,330,306,34]}
+{"kind":"textbox","id":"sh/nut4bux8","slide":2,"text":"Cannot easily see real-time occupancy without manual checking or a costly sensor installed in every parking bay.","textPreview":"Cannot easily see real-time occupancy without manual checking or a costly sensor installed in every parking bay.","textChars":112,"textLines":1,"bbox":[487,380,306,140]}
+{"kind":"shape","id":"sh/wzm58zy5","slide":2,"bbox":[878,300,350,238]}
+{"kind":"shape","id":"sh/x0v6h4fa","slide":2,"bbox":[878,300,350,7]}
+{"kind":"textbox","id":"sh/ax4n6pgz","slide":2,"text":"Visitors","textPreview":"Visitors","textChars":8,"textLines":1,"bbox":[900,330,306,34]}
+{"kind":"textbox","id":"sh/bydofuxk","slide":2,"text":"Face congestion, wasted fuel, and an uncertain parking experience before they even reach their destination.","textPreview":"Face congestion, wasted fuel, and an uncertain parking experience before they even reach their destination.","textChars":107,"textLines":1,"bbox":[900,380,306,140]}
+{"kind":"notes","id":"nt/f7jzk4","slide":2,"text":""}
+{"kind":"slide","id":"sl/4c7lr1","slide":3,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":16}
+{"kind":"textbox","id":"sh/fu58vqpk","slide":3,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/gve9ovq5","slide":3,"text":"Our objective: make parking availability visible","textPreview":"Our objective: make parking availability visible","textChars":48,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/hwnqxg7q","slide":3,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/2xwrqlob","slide":3,"text":"03","textPreview":"03","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"textbox","id":"sh/3y58zqpg","slide":3,"text":"A camera-based system that identifies parking status and turns it into clear information for people.","textPreview":"A camera-based system that identifies parking status and turns it into clear information for people.","textChars":100,"textLines":1,"bbox":[52,194,1040,44]}
+{"kind":"shape","id":"sh/4ze9sv61","slide":3,"bbox":[52,338,246,185]}
+{"kind":"textbox","id":"sh/p07q107m","slide":3,"text":"01","textPreview":"01","textChars":2,"textLines":1,"bbox":[72,360,70,42]}
+{"kind":"textbox","id":"sh/q1gru5o7","slide":3,"text":"Monitor","textPreview":"Monitor","textChars":7,"textLines":1,"bbox":[72,409,200,30]}
+{"kind":"textbox","id":"sh/r2p83aps","slide":3,"text":"Observe multiple parking bays through a camera.","textPreview":"Observe multiple parking bays through a camera.","textChars":47,"textLines":1,"bbox":[72,453,202,54]}
+{"kind":"shape","id":"sh/z61cnytw","slide":3,"bbox":[346,338,246,185]}
+{"kind":"textbox","id":"sh/elsbetcb","slide":3,"text":"02","textPreview":"02","textChars":2,"textLines":1,"bbox":[366,360,70,42]}
+{"kind":"textbox","id":"sh/18jup8bm","slide":3,"text":"Detect","textPreview":"Detect","textChars":6,"textLines":1,"bbox":[366,409,200,30]}
+{"kind":"textbox","id":"sh/07adg3u1","slide":3,"text":"Identify available and occupied spaces in real time.","textPreview":"Identify available and occupied spaces in real time.","textChars":52,"textLines":1,"bbox":[366,453,202,54]}
+{"kind":"shape","id":"sh/rihcjytk","slide":3,"bbox":[640,338,246,185]}
+{"kind":"textbox","id":"sh/qh8batcz","slide":3,"text":"03","textPreview":"03","textChars":2,"textLines":1,"bbox":[660,360,70,42]}
+{"kind":"textbox","id":"sh/dkjulobq","slide":3,"text":"Inform","textPreview":"Inform","textChars":6,"textLines":1,"bbox":[660,409,200,30]}
+{"kind":"textbox","id":"sh/cjatcju5","slide":3,"text":"Show operators live statistics and parking events.","textPreview":"Show operators live statistics and parking events.","textChars":50,"textLines":1,"bbox":[660,453,202,54]}
+{"kind":"shape","id":"sh/velcvit4","slide":3,"bbox":[934,338,246,185]}
+{"kind":"textbox","id":"sh/adcvmdcj","slide":3,"text":"04","textPreview":"04","textChars":2,"textLines":1,"bbox":[954,360,70,42]}
+{"kind":"textbox","id":"sh/69wfuhwr","slide":3,"text":"Guide","textPreview":"Guide","textChars":5,"textLines":1,"bbox":[954,409,200,30]}
+{"kind":"textbox","id":"sh/7apwnmdc","slide":3,"text":"Recommend a confirmed free bay to the driver.","textPreview":"Recommend a confirmed free bay to the driver.","textChars":45,"textLines":1,"bbox":[954,453,202,54]}
+{"kind":"notes","id":"nt/4c7lr1","slide":3,"text":""}
+{"kind":"slide","id":"sl/gkxdaq","slide":4,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":16}
+{"kind":"textbox","id":"sh/y10vmhcj","slide":4,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/l4rexwba","slide":4,"text":"One camera feed becomes a parking decision","textPreview":"One camera feed becomes a parking decision","textChars":42,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/k3idorup","slide":4,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/by9wr2t8","slide":4,"text":"04","textPreview":"04","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"textbox","id":"sh/ax0vixcn","slide":4,"text":"The system converts visual activity into stable parking information and a clear recommendation.","textPreview":"The system converts visual activity into stable parking information and a clear recommendation.","textChars":95,"textLines":1,"bbox":[52,194,1050,40]}
+{"kind":"shape","id":"sh/x0retcby","slide":4,"bbox":[52,332,235,180]}
+{"kind":"textbox","id":"sh/czidk7ut","slide":4,"text":"Camera / Video","textPreview":"Camera / Video","textChars":14,"textLines":1,"bbox":[70,362,200,30]}
+{"kind":"textbox","id":"sh/napcn2tw","slide":4,"text":"Live USB camera or\nprerecorded video","textPreview":"Live USB camera or | prerecorded video","textChars":36,"textLines":2,"bbox":[70,415,200,62]}
+{"kind":"textbox","id":"sh/29gvexcb","slide":4,"text":"→","textPreview":"→","textChars":1,"textLines":1,"bbox":[298,394,38,42]}
+{"kind":"shape","id":"sh/kneh4ja1","slide":4,"bbox":[346,332,235,180]}
+{"kind":"textbox","id":"sh/lonyxob6","slide":4,"text":"Detection","textPreview":"Detection","textChars":9,"textLines":1,"bbox":[364,362,200,30]}
+{"kind":"textbox","id":"sh/ylcz29sv","slide":4,"text":"Traditional image processing\nor YOLO AI","textPreview":"Traditional image processing | or YOLO AI","textChars":39,"textLines":2,"bbox":[364,415,200,62]}
+{"kind":"textbox","id":"sh/jm5gvetg","slide":4,"text":"→","textPreview":"→","textChars":1,"textLines":1,"bbox":[592,394,38,42]}
+{"kind":"shape","id":"sh/wjuh0jap","slide":4,"bbox":[640,332,235,180]}
+{"kind":"textbox","id":"sh/xk3yt4ba","slide":4,"text":"Analytics","textPreview":"Analytics","textChars":9,"textLines":1,"bbox":[658,362,200,30]}
+{"kind":"textbox","id":"sh/ahczy9sj","slide":4,"text":"Stable slot status,\nevents, duration","textPreview":"Stable slot status, | events, duration","textChars":36,"textLines":2,"bbox":[658,415,200,62]}
+{"kind":"textbox","id":"sh/bilgret4","slide":4,"text":"→","textPreview":"→","textChars":1,"textLines":1,"bbox":[886,394,38,42]}
+{"kind":"shape","id":"sh/gfyhc3at","slide":4,"bbox":[934,332,235,180]}
+{"kind":"textbox","id":"sh/hg7i58be","slide":4,"text":"Interfaces","textPreview":"Interfaces","textChars":10,"textLines":1,"bbox":[952,362,200,30]}
+{"kind":"textbox","id":"sh/pw3yp8ji","slide":4,"text":"Admin dashboard and\ndriver guidance","textPreview":"Admin dashboard and | driver guidance","textChars":35,"textLines":2,"bbox":[952,415,200,62]}
+{"kind":"shape","id":"sh/4vuhw32d","slide":4,"bbox":[400,570,480,30]}
+{"kind":"textbox","id":"sh/3ulgnyls","slide":4,"text":"REAL-TIME PARKING AVAILABILITY","textPreview":"REAL-TIME PARKING AVAILABILITY","textChars":30,"textLines":1,"bbox":[410,576,460,18]}
+{"kind":"notes","id":"nt/gkxdaq","slide":4,"text":""}
+{"kind":"slide","id":"sl/k445hm","slide":5,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":12}
+{"kind":"textbox","id":"sh/7mxg7epg","slide":5,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/8n6x0jq1","slide":5,"text":"The strongest use case is where drivers cannot see the spaces","textPreview":"The strongest use case is where drivers cannot see the spaces","textChars":61,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/9ofy9o76","slide":5,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/yx4fup8j","slide":5,"text":"05","textPreview":"05","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"textbox","id":"sh/zydw3up4","slide":5,"text":"The miniature model proves the technology. Real value appears when parking availability is hidden from the driver.","textPreview":"The miniature model proves the technology. Real value appears when parking availability is hidden from the driver.","textChars":114,"textLines":1,"bbox":[52,194,1100,46]}
+{"kind":"shape","id":"sh/kjmxwzqp","slide":5,"bbox":[52,306,540,116]}
+{"kind":"shape","id":"sh/lkve547a","slide":5,"bbox":[52,306,540,7]}
+{"kind":"textbox","id":"sh/atkfqp8n","slide":5,"text":"Basement parking","textPreview":"Basement parking","textChars":16,"textLines":1,"bbox":[74,336,496,34]}
+{"kind":"textbox","id":"sh/butwzup8","slide":5,"text":"No direct view of open bays","textPreview":"No direct view of open bays","textChars":27,"textLines":1,"bbox":[74,386,496,18]}
+{"kind":"shape","id":"sh/z25grmhs","slide":5,"bbox":[640,306,540,116]}
+{"kind":"shape","id":"sh/y1wzihg7","slide":5,"bbox":[640,306,540,7]}
+{"kind":"textbox","id":"sh/l47itwzi","slide":5,"text":"Multi-level facilities","textPreview":"Multi-level facilities","textChars":22,"textLines":1,"bbox":[662,336,496,34]}
+{"kind":"textbox","id":"sh/k3yhkryd","slide":5,"text":"Spaces are distributed by floor","textPreview":"Spaces are distributed by floor","textChars":31,"textLines":1,"bbox":[662,386,496,18]}
+{"kind":"shape","id":"sh/76p0v6ho","slide":5,"bbox":[52,458,540,116]}
+{"kind":"shape","id":"sh/m5gzm1g3","slide":5,"bbox":[52,458,540,7]}
+{"kind":"textbox","id":"sh/987ixgzu","slide":5,"text":"Large car parks","textPreview":"Large car parks","textChars":15,"textLines":1,"bbox":[74,488,496,34]}
+{"kind":"textbox","id":"sh/87yhoby9","slide":5,"text":"Parking zones are far apart","textPreview":"Parking zones are far apart","textChars":27,"textLines":1,"bbox":[74,538,496,18]}
+{"kind":"shape","id":"sh/3algj2hk","slide":5,"bbox":[640,458,540,116]}
+{"kind":"shape","id":"sh/29czaxgz","slide":5,"bbox":[640,458,540,7]}
+{"kind":"textbox","id":"sh/6pkji50n","slide":5,"text":"Restricted sight lines","textPreview":"Restricted sight lines","textChars":22,"textLines":1,"bbox":[662,488,496,34]}
+{"kind":"textbox","id":"sh/rqtkra18","slide":5,"text":"Corners, walls, and separate zones","textPreview":"Corners, walls, and separate zones","textChars":34,"textLines":1,"bbox":[662,538,496,18]}
+{"kind":"notes","id":"nt/k445hm","slide":5,"text":""}
+{"kind":"slide","id":"sl/q03m32","slide":6,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":9}
+{"kind":"textbox","id":"sh/ipg3i9wn","slide":6,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/5crmtofy","slide":6,"text":"Two demonstrations show both live and scalable use","textPreview":"Two demonstrations show both live and scalable use","textChars":50,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/4bylkjed","slide":6,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/vmpknexw","slide":6,"text":"06","textPreview":"06","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"shape","id":"sh/ulg3e9gb","slide":6,"bbox":[52,220,540,300]}
+{"kind":"shape","id":"sh/ho7mpof2","slide":6,"bbox":[52,220,540,7]}
+{"kind":"textbox","id":"sh/gnylgjeh","slide":6,"text":"Live miniature parking model","textPreview":"Live miniature parking model","textChars":28,"textLines":1,"bbox":[74,250,496,34]}
+{"kind":"textbox","id":"sh/7i5kjuxk","slide":6,"text":"A USB camera monitors a physical miniature car park in real time. It proves the end-to-end workflow: camera input, parking-slot detection, analytics, and guidance.","textPreview":"A USB camera monitors a physical miniature car park in real time. It proves the end-to-end workflow: camera input, parking-slot detection...","textChars":163,"textLines":1,"bbox":[74,300,496,202]}
+{"kind":"shape","id":"sh/6hw3apgf","slide":6,"bbox":[688,220,540,300]}
+{"kind":"shape","id":"sh/gjmhw7yd","slide":6,"bbox":[688,220,540,7]}
+{"kind":"textbox","id":"sh/1kvipczy","slide":6,"text":"Recorded large-parking video","textPreview":"Recorded large-parking video","textChars":28,"textLines":1,"bbox":[710,250,496,34]}
+{"kind":"textbox","id":"sh/ehkzuxg7","slide":6,"text":"A prerecorded video is loaded and looped continuously. It demonstrates the same processing approach in a larger, more realistic parking environment.","textPreview":"A prerecorded video is loaded and looped continuously. It demonstrates the same processing approach in a larger, more realistic parking e...","textChars":148,"textLines":1,"bbox":[710,300,496,202]}
+{"kind":"shape","id":"sh/fit0n2hs","slide":6,"bbox":[175,560,290,30]}
+{"kind":"textbox","id":"sh/sf2hsny1","slide":6,"text":"PROOF OF TECHNOLOGY","textPreview":"PROOF OF TECHNOLOGY","textChars":19,"textLines":1,"bbox":[185,566,270,18]}
+{"kind":"shape","id":"sh/tgbilszm","slide":6,"bbox":[790,560,335,30]}
+{"kind":"textbox","id":"sh/6tkzqxgv","slide":6,"text":"PATH TOWARD REAL DEPLOYMENT","textPreview":"PATH TOWARD REAL DEPLOYMENT","textChars":27,"textLines":1,"bbox":[800,566,315,18]}
+{"kind":"notes","id":"nt/q03m32","slide":6,"text":""}
+{"kind":"slide","id":"sl/53kh8f","slide":7,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":15}
+{"kind":"textbox","id":"sh/tkfm9c3u","slide":7,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/6ho3exk3","slide":7,"text":"The administrator dashboard supports setup and daily operation","textPreview":"The administrator dashboard supports setup and daily operation","textChars":62,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/rix472lo","slide":7,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/4v6lc72d","slide":7,"text":"07","textPreview":"07","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"textbox","id":"sh/5gfm5s3y","slide":7,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[66,222,22,28]}
+{"kind":"textbox","id":"sh/it43axk7","slide":7,"text":"Choose a USB camera or prerecorded video source","textPreview":"Choose a USB camera or prerecorded video source","textChars":47,"textLines":1,"bbox":[94,222,502,34]}
+{"kind":"textbox","id":"sh/jud432ls","slide":7,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[66,276,22,28]}
+{"kind":"textbox","id":"sh/wrml8n21","slide":7,"text":"Configure four-point parking-slot regions","textPreview":"Configure four-point parking-slot regions","textChars":41,"textLines":1,"bbox":[94,276,502,34]}
+{"kind":"textbox","id":"sh/hsvm1s3m","slide":7,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[66,330,22,28]}
+{"kind":"textbox","id":"sh/psvq5sr2","slide":7,"text":"Switch between Traditional and AI-Powered detection","textPreview":"Switch between Traditional and AI-Powered detection","textChars":51,"textLines":1,"bbox":[94,330,502,34]}
+{"kind":"textbox","id":"sh/ormpcnqh","slide":7,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[66,384,22,28]}
+{"kind":"textbox","id":"sh/3qd8329w","slide":7,"text":"Calibrate the Traditional threshold when required","textPreview":"Calibrate the Traditional threshold when required","textChars":49,"textLines":1,"bbox":[94,384,502,34]}
+{"kind":"shape","id":"sh/2p47ax8b","slide":7,"bbox":[700,210,480,328]}
+{"kind":"textbox","id":"sh/14vq1srq","slide":7,"text":"OPERATOR VIEW","textPreview":"OPERATOR VIEW","textChars":13,"textLines":1,"bbox":[728,236,230,20]}
+{"kind":"shape","id":"sh/g3mp8nq5","slide":7,"bbox":[728,276,296,155]}
+{"kind":"shape","id":"sh/f2d8zi9k","slide":7,"bbox":[1042,276,108,72]}
+{"kind":"shape","id":"sh/e1k76d8f","slide":7,"bbox":[1042,364,108,68]}
+{"kind":"textbox","id":"sh/t0b6x8ru","slide":7,"text":"Live video\nwith slot status","textPreview":"Live video | with slot status","textChars":27,"textLines":2,"bbox":[744,322,258,55]}
+{"kind":"textbox","id":"sh/sz2p43q9","slide":7,"text":"Available\nOccupied\nEvents","textPreview":"Available | Occupied | Events","textChars":25,"textLines":3,"bbox":[1052,290,80,112]}
+{"kind":"textbox","id":"sh/4vqh0721","slide":7,"text":"Live preview • occupancy statistics • events • duration • processing status","textPreview":"Live preview • occupancy statistics • events • duration • processing status","textChars":75,"textLines":1,"bbox":[728,472,416,30]}
+{"kind":"notes","id":"nt/53kh8f","slide":7,"text":""}
+{"kind":"slide","id":"sl/8jcyro","slide":8,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":8}
+{"kind":"textbox","id":"sh/hsrix4vm","slide":8,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/upgz2pcv","slide":8,"text":"Two detection methods provide flexibility","textPreview":"Two detection methods provide flexibility","textChars":41,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/vqpgvudg","slide":8,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/4vih8zux","slide":8,"text":"08","textPreview":"08","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"shape","id":"sh/5wri14vi","slide":8,"bbox":[52,238,540,270]}
+{"kind":"shape","id":"sh/it0z69cr","slide":8,"bbox":[52,238,540,7]}
+{"kind":"textbox","id":"sh/3u90zedc","slide":8,"text":"Traditional detection","textPreview":"Traditional detection","textChars":21,"textLines":1,"bbox":[74,268,496,34]}
+{"kind":"textbox","id":"sh/cj2hcju9","slide":8,"text":"Analyzes visual changes and normalized pixel density inside each parking-slot region. Lightweight and useful for controlled camera scenes.","textPreview":"Analyzes visual changes and normalized pixel density inside each parking-slot region. Lightweight and useful for controlled camera scenes.","textChars":138,"textLines":1,"bbox":[74,318,496,172]}
+{"kind":"shape","id":"sh/dkbi5ove","slide":8,"bbox":[688,238,540,270]}
+{"kind":"shape","id":"sh/903ed8re","slide":8,"bbox":[688,238,540,7]}
+{"kind":"textbox","id":"sh/8zad43at","slide":8,"text":"AI-Powered detection","textPreview":"AI-Powered detection","textChars":20,"textLines":1,"bbox":[710,268,496,34]}
+{"kind":"textbox","id":"sh/ny1wby98","slide":8,"text":"Uses YOLO to identify vehicles in the full camera frame, then matches detected vehicles with parking-slot polygons.","textPreview":"Uses YOLO to identify vehicles in the full camera frame, then matches detected vehicles with parking-slot polygons.","textChars":115,"textLines":1,"bbox":[710,318,496,172]}
+{"kind":"textbox","id":"sh/mxsv2tsn","slide":8,"text":"Both methods pass through state smoothing so brief shadows, lighting changes, or moving vehicles do not immediately change the displayed parking status.","textPreview":"Both methods pass through state smoothing so brief shadows, lighting changes, or moving vehicles do not immediately change the displayed ...","textChars":152,"textLines":1,"bbox":[90,562,1100,44]}
+{"kind":"notes","id":"nt/8jcyro","slide":8,"text":""}
+{"kind":"slide","id":"sl/ist6n9","slide":9,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":12}
+{"kind":"textbox","id":"sh/j6x4zu5g","slide":9,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/k765sf61","slide":9,"text":"The driver display turns detection into a public-facing service","textPreview":"The driver display turns detection into a public-facing service","textChars":63,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/58fm1knm","slide":9,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/a1onm5oz","slide":9,"text":"09","textPreview":"09","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"textbox","id":"sh/v2x4va54","slide":9,"text":"A driver does not need to understand AI. They need a fast answer: Is there a space, and where should I go?","textPreview":"A driver does not need to understand AI. They need a fast answer: Is there a space, and where should I go?","textChars":106,"textLines":1,"bbox":[52,194,1100,40]}
+{"kind":"shape","id":"sh/w365of6p","slide":9,"bbox":[52,302,540,108]}
+{"kind":"shape","id":"sh/x4fmxkna","slide":9,"bbox":[52,302,540,7]}
+{"kind":"textbox","id":"sh/ux8ny9o3","slide":9,"text":"Available count","textPreview":"Available count","textChars":15,"textLines":1,"bbox":[74,332,496,34]}
+{"kind":"textbox","id":"sh/fyho7e5o","slide":9,"text":"Shows how many spaces are free.","textPreview":"Shows how many spaces are free.","textChars":31,"textLines":1,"bbox":[74,382,496,10]}
+{"kind":"shape","id":"sh/zaxkzi90","slide":9,"bbox":[640,302,540,108]}
+{"kind":"shape","id":"sh/e9o3qdsf","slide":9,"bbox":[640,302,540,7]}
+{"kind":"textbox","id":"sh/lwz21sr6","slide":9,"text":"Clear status","textPreview":"Clear status","textChars":12,"textLines":1,"bbox":[662,332,496,34]}
+{"kind":"textbox","id":"sh/0vqlsnal","slide":9,"text":"Green: available. Red: occupied.","textPreview":"Green: available. Red: occupied.","textChars":32,"textLines":1,"bbox":[662,382,496,10]}
+{"kind":"shape","id":"sh/nyhk329c","slide":9,"bbox":[52,444,540,108]}
+{"kind":"shape","id":"sh/mx83uxsr","slide":9,"bbox":[52,444,540,7]}
+{"kind":"textbox","id":"sh/90z25cr2","slide":9,"text":"Recommended bay","textPreview":"Recommended bay","textChars":15,"textLines":1,"bbox":[74,474,496,34]}
+{"kind":"textbox","id":"sh/8zqlw7ax","slide":9,"text":"Selects the nearest confirmed free slot from the entrance.","textPreview":"Selects the nearest confirmed free slot from the entrance.","textChars":58,"textLines":1,"bbox":[74,524,496,10]}
+{"kind":"shape","id":"sh/v21k7298","slide":9,"bbox":[640,444,540,108]}
+{"kind":"shape","id":"sh/a183yh8n","slide":9,"bbox":[640,444,540,7]}
+{"kind":"textbox","id":"sh/6xcnq1cv","slide":9,"text":"Parking Full","textPreview":"Parking Full","textChars":12,"textLines":1,"bbox":[662,474,496,34]}
+{"kind":"textbox","id":"sh/7yloz6tg","slide":9,"text":"Communicates immediately when no space remains.","textPreview":"Communicates immediately when no space remains.","textChars":47,"textLines":1,"bbox":[662,524,496,10]}
+{"kind":"notes","id":"nt/ist6n9","slide":9,"text":""}
+{"kind":"slide","id":"sl/s1twtx","slide":10,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":17}
+{"kind":"textbox","id":"sh/5ojitgf6","slide":10,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/ilszi1wv","slide":10,"text":"The local benefit is practical, affordable parking visibility","textPreview":"The local benefit is practical, affordable parking visibility","textChars":61,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/jm10r6x0","slide":10,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/sbu1ovex","slide":10,"text":"10","textPreview":"10","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"textbox","id":"sh/tc3ix0fi","slide":10,"text":"For drivers","textPreview":"For drivers","textChars":11,"textLines":1,"bbox":[52,220,300,30]}
+{"kind":"textbox","id":"sh/6psjmlwr","slide":10,"text":"For operators and sites","textPreview":"For operators and sites","textChars":23,"textLines":1,"bbox":[650,220,410,30]}
+{"kind":"textbox","id":"sh/rq10vqxc","slide":10,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[52,280,22,28]}
+{"kind":"textbox","id":"sh/gfu1svet","slide":10,"text":"Less time spent searching for a parking space","textPreview":"Less time spent searching for a parking space","textChars":45,"textLines":1,"bbox":[80,280,482,34]}
+{"kind":"textbox","id":"sh/1g3i10fe","slide":10,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[52,352,22,28]}
+{"kind":"textbox","id":"sh/9gvix0z2","slide":10,"text":"Reduced internal congestion and unnecessary vehicle movement","textPreview":"Reduced internal congestion and unnecessary vehicle movement","textChars":60,"textLines":1,"bbox":[80,352,482,34]}
+{"kind":"textbox","id":"sh/8fmh4vih","slide":10,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[52,424,22,28]}
+{"kind":"textbox","id":"sh/7ed0vqhc","slide":10,"text":"Better experience for visitors, customers, and staff","textPreview":"Better experience for visitors, customers, and staff","textChars":52,"textLines":1,"bbox":[80,424,482,34]}
+{"kind":"textbox","id":"sh/md4z2l0r","slide":10,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[650,280,22,28]}
+{"kind":"textbox","id":"sh/hkfi1kze","slide":10,"text":"Camera-based deployment can monitor multiple bays","textPreview":"Camera-based deployment can monitor multiple bays","textChars":49,"textLines":1,"bbox":[678,280,502,34]}
+{"kind":"textbox","id":"sh/wj618fit","slide":10,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[650,352,22,28]}
+{"kind":"textbox","id":"sh/vix0zah8","slide":10,"text":"Operators gain real-time visibility of parking capacity","textPreview":"Operators gain real-time visibility of parking capacity","textChars":55,"textLines":1,"bbox":[678,352,502,34]}
+{"kind":"textbox","id":"sh/uh4z650n","slide":10,"text":"•","textPreview":"•","textChars":1,"textLines":1,"bbox":[650,424,22,28]}
+{"kind":"textbox","id":"sh/xobipgzu","slide":10,"text":"Applicable to hospitals, campuses, offices, malls, and apartments","textPreview":"Applicable to hospitals, campuses, offices, malls, and apartments","textChars":65,"textLines":1,"bbox":[678,424,502,34]}
+{"kind":"shape","id":"sh/cn2hwbip","slide":10,"bbox":[610,240,1,320]}
+{"kind":"notes","id":"nt/s1twtx","slide":10,"text":""}
+{"kind":"slide","id":"sl/f8gufk","slide":11,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":19}
+{"kind":"textbox","id":"sh/p4fm1wji","slide":11,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[52,38,700,24]}
+{"kind":"textbox","id":"sh/2hon6h0r","slide":11,"text":"A modular design makes the system easier to improve","textPreview":"A modular design makes the system easier to improve","textChars":51,"textLines":1,"bbox":[52,78,1120,62]}
+{"kind":"shape","id":"sh/nix4zm1c","slide":11,"bbox":[52,160,1176,1]}
+{"kind":"textbox","id":"sh/c7q5crit","slide":11,"text":"11","textPreview":"11","textChars":2,"textLines":1,"bbox":[1168,660,60,22]}
+{"kind":"shape","id":"sh/x8zm5wze","slide":11,"bbox":[52,320,205,210]}
+{"kind":"textbox","id":"sh/a5onah03","slide":11,"text":"1","textPreview":"1","textChars":1,"textLines":1,"bbox":[72,344,42,32]}
+{"kind":"textbox","id":"sh/b6x43mho","slide":11,"text":"Camera input","textPreview":"Camera input","textChars":12,"textLines":1,"bbox":[72,395,165,48]}
+{"kind":"textbox","id":"sh/sbml07ip","slide":11,"text":"USB camera and local video handling","textPreview":"USB camera and local video handling","textChars":35,"textLines":1,"bbox":[72,460,165,45]}
+{"kind":"shape","id":"sh/dcvmtcja","slide":11,"bbox":[290,320,205,210]}
+{"kind":"textbox","id":"sh/1krehsvi","slide":11,"text":"2","textPreview":"2","textChars":1,"textLines":1,"bbox":[310,344,42,32]}
+{"kind":"textbox","id":"sh/0jyx8nex","slide":11,"text":"Slot configuration","textPreview":"Slot configuration","textChars":18,"textLines":1,"bbox":[310,395,165,48]}
+{"kind":"textbox","id":"sh/fipwf2dc","slide":11,"text":"Parking-bay polygons and entrance point","textPreview":"Parking-bay polygons and entrance point","textChars":39,"textLines":1,"bbox":[310,460,165,45]}
+{"kind":"shape","id":"sh/ehgf6xw7","slide":11,"bbox":[528,320,205,210]}
+{"kind":"textbox","id":"sh/porelcvu","slide":11,"text":"3","textPreview":"3","textChars":1,"textLines":1,"bbox":[548,344,42,32]}
+{"kind":"textbox","id":"sh/onixc7e9","slide":11,"text":"Detection & calibration","textPreview":"Detection & calibration","textChars":23,"textLines":1,"bbox":[548,395,165,48]}
+{"kind":"textbox","id":"sh/nm9wj2do","slide":11,"text":"Traditional thresholding and YOLO AI","textPreview":"Traditional thresholding and YOLO AI","textChars":36,"textLines":1,"bbox":[548,460,165,45]}
+{"kind":"shape","id":"sh/2l0faxw3","slide":11,"bbox":[766,320,205,210]}
+{"kind":"textbox","id":"sh/xsbypcvq","slide":11,"text":"4","textPreview":"4","textChars":1,"textLines":1,"bbox":[786,344,42,32]}
+{"kind":"textbox","id":"sh/crixg7e5","slide":11,"text":"Analytics","textPreview":"Analytics","textChars":9,"textLines":1,"bbox":[786,395,165,48]}
+{"kind":"textbox","id":"sh/wvqhcv2h","slide":11,"text":"Smoothing, events, occupancy duration","textPreview":"Smoothing, events, occupancy duration","textChars":37,"textLines":1,"bbox":[786,460,165,45]}
+{"kind":"shape","id":"sh/xwjyl032","slide":11,"bbox":[1004,320,205,210]}
+{"kind":"textbox","id":"sh/at8zalkb","slide":11,"text":"5","textPreview":"5","textChars":1,"textLines":1,"bbox":[1024,344,42,32]}
+{"kind":"textbox","id":"sh/vuhgjqlw","slide":11,"text":"User interfaces","textPreview":"User interfaces","textChars":15,"textLines":1,"bbox":[1024,395,165,48]}
+{"kind":"textbox","id":"sh/kzahgv2d","slide":11,"text":"Operator dashboard and driver display","textPreview":"Operator dashboard and driver display","textChars":37,"textLines":1,"bbox":[1024,460,165,45]}
+{"kind":"textbox","id":"sh/5kjip03y","slide":11,"text":"Separate components allow future upgrades without redesigning the whole system.","textPreview":"Separate components allow future upgrades without redesigning the whole system.","textChars":79,"textLines":1,"bbox":[52,572,1170,30]}
+{"kind":"notes","id":"nt/f8gufk","slide":11,"text":""}
+{"kind":"slide","id":"sl/xv8fik","slide":12,"title":"SMART PARKING MANAGEMENT SYSTEM","textShapes":5}
+{"kind":"textbox","id":"sh/mdgbe9kn","slide":12,"text":"SMART PARKING MANAGEMENT SYSTEM","textPreview":"SMART PARKING MANAGEMENT SYSTEM","textChars":31,"textLines":1,"bbox":[72,78,850,34]}
+{"kind":"textbox","id":"sh/9g7a9ojy","slide":12,"text":"Make parking\ninformation visible.","textPreview":"Make parking | information visible.","textChars":33,"textLines":2,"bbox":[72,155,770,170]}
+{"kind":"textbox","id":"sh/8fytgj2d","slide":12,"text":"The project turns a normal camera feed into real-time parking intelligence—helping operators manage capacity and helping drivers find a space faster.","textPreview":"The project turns a normal camera feed into real-time parking intelligence—helping operators manage capacity and helping drivers find a s...","textChars":149,"textLines":1,"bbox":[76,370,780,76]}
+{"kind":"shape","id":"sh/vipcby14","slide":12,"bbox":[76,505,290,5]}
+{"kind":"textbox","id":"sh/ahgbitkj","slide":12,"text":"Next direction: multi-camera zones, historical reports, digital signs, web/mobile access, and richer route guidance.","textPreview":"Next direction: multi-camera zones, historical reports, digital signs, web/mobile access, and richer route guidance.","textChars":116,"textLines":1,"bbox":[76,535,820,48]}
+{"kind":"textbox","id":"sh/hk7udoja","slide":12,"text":"Thank you","textPreview":"Thank you","textChars":9,"textLines":1,"bbox":[76,638,220,28]}
+{"kind":"notes","id":"nt/xv8fik","slide":12,"text":""}
