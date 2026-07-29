@@ -111,7 +111,7 @@ TRADITIONAL_CALIBRATION_PATH = BASE_DIR / "traditional_calibration.json"
 DRIVER_LAYOUT_PATH = BASE_DIR / "driver_layout.json"
 ROUTES_PATH = BASE_DIR / "parking_routes.json"
 DEFAULT_LENS_CALIBRATION_PATH = BASE_DIR / "lens_calibration.json"
-WINDOW_NAME = "Smart Parking Management system Admin Dashboard"
+WINDOW_NAME = "Smart Parking Management System Admin Dashboard"
 DEFAULT_THRESHOLD = 650
 THRESHOLD_STEP = 25
 
@@ -817,7 +817,7 @@ class SmartParkingApp:
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="Smart Parking Management system admin dashboard")
+    parser = argparse.ArgumentParser(description="Smart Parking Management System admin dashboard")
     parser.add_argument(
         "--source",
         default=str(DEFAULT_USB_CAMERA_INDEX),

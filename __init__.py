@@ -1,1 +1,1 @@
-"""Smart Parking Management system application package."""
+"""Smart Parking Management System application package."""

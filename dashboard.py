@@ -313,7 +313,7 @@ class DashboardRenderer:
         return True
 
     def _draw_header(self, canvas, active_mode, source_label, camera_running, left, right):
-        _put_text(canvas, "Smart Parking Management system", (left + 10, 49), 0.58, TEXT, 1)
+        _put_text(canvas, "Smart Parking Management System", (left + 10, 49), 0.58, TEXT, 1)
         status_color = GREEN if camera_running else MUTED
         cv2.circle(canvas, (right - 303, 44), 5, status_color, -1, cv2.LINE_AA)
         source_rect = (right - 293, 28, right - 166, 61)

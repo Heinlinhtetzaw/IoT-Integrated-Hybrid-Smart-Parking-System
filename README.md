@@ -1,6 +1,6 @@
 # Smart Parking Management System
 
-A Python/OpenCV desktop application for monitoring parking-slot occupancy from a USB camera or local video. It provides an administrator dashboard and an optional driver-facing availability display.
+A Python/OpenCV desktop application for monitoring parking-slot occupancy from a USB camera or local video. It provides the **Smart Parking Management System** administrator dashboard and an optional driver-facing availability display.
 
 ## Features
 
