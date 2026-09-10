@@ -90,7 +90,7 @@ The driver map includes a subtle dotted straight-ahead line from the configured 
 
 ## Detection modes
 
-**Traditional** applies adaptive thresholding and measures the white-pixel density inside each slot polygon. The threshold uses density units (white pixels per 10,000 valid ROI pixels), so it remains comparable across differently sized parking slots. Increase the threshold if empty spaces are marked occupied; decrease it if occupied spaces are marked empty.
+**Traditional** applies adaptive Gaussian inverse thresholding with a 25-pixel block and `C=8`, then measures the white-pixel density inside each slot polygon. The density cutoff uses white pixels per 10,000 valid ROI pixels, so it remains comparable across differently sized parking slots. Increase the density cutoff if empty spaces are marked occupied; decrease it if occupied spaces are marked empty. Recalibrate that cutoff when the operating environment changes.
 
 **AI-Powered** runs YOLO once per frame, then matches supported vehicle detections to slot polygons using center and overlap checks. Cameras 1 and 2 use `besttc.pt` by default, while **Load Video** uses `bestvd.pt` by default. The Load Video file picker opens in the project's `data/` folder. If the source-specific default is absent, the app automatically loads `yolov8n.pt` instead. The dashboard model control switches between the active source's default weights and `yolov8n.pt`. Pass `--model` to select a model at startup.
 

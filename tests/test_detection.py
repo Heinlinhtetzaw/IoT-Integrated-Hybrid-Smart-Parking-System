@@ -118,6 +118,15 @@ class FourPointRoiTests(unittest.TestCase):
         self.assertEqual(result["score"], 1)
         self.assertTrue(result["occupied"])
 
+    def test_traditional_detection_uses_production_adaptive_parameters(self):
+        frame = np.zeros((20, 20, 3), dtype=np.uint8)
+        threshold = np.zeros((20, 20), dtype=np.uint8)
+
+        with patch("detection.cv2.adaptiveThreshold", return_value=threshold) as adaptive:
+            TraditionalDetectionEngine().detect(frame, [])
+
+        self.assertEqual(adaptive.call_args.args[-2:], (25, 8))
+
     def test_traditional_calibration_accepts_different_empty_and_occupied_slots(self):
         calibration = TraditionalCalibration(frames_per_capture=2)
         calibration.start_capture("empty", ["P1"])

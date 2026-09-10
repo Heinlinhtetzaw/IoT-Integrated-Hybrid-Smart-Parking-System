@@ -11,6 +11,8 @@ VEHICLE_LABELS = {"car", "truck", "bus", "motorcycle", "vehicle"}
 MIN_YOLO_CONFIDENCE = 0.35
 MIN_SLOT_INTERSECTION_RATIO = 0.20
 MIN_BOX_INTERSECTION_RATIO = 0.30
+ADAPTIVE_BLOCK_SIZE = 25
+ADAPTIVE_C = 8
 PROJECT_ROOT = Path(__file__).resolve().parent
 CAMERA_MODEL_PATH = PROJECT_ROOT / "besttc.pt"
 VIDEO_MODEL_PATH = PROJECT_ROOT / "bestvd.pt"
@@ -162,8 +164,8 @@ class TraditionalDetectionEngine:
             255,
             cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
             cv2.THRESH_BINARY_INV,
-            25,
-            16,
+            ADAPTIVE_BLOCK_SIZE,
+            ADAPTIVE_C,
         )
 
         results = []
