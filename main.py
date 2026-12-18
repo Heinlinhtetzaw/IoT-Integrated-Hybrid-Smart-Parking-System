@@ -11,7 +11,7 @@ import cv2
 try:
     from .analytics import ParkingAnalytics
     from .calibration import TraditionalCalibration, load_global_threshold, save_global_threshold
-    from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
+    from .camera import CameraSource, DEFAULT_USB_CAMERA_INDEX, LOCAL_WEBCAM_INDEX
     from .lens_correction import LensCorrection
     from .dashboard import (
         ACTION_MODE,
@@ -61,7 +61,7 @@ try:
 except ImportError:
     from analytics import ParkingAnalytics
     from calibration import TraditionalCalibration, load_global_threshold, save_global_threshold
-    from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX
+    from camera import CameraSource, DEFAULT_USB_CAMERA_INDEX, LOCAL_WEBCAM_INDEX
     from lens_correction import LensCorrection
     from dashboard import (
         ACTION_MODE,
@@ -435,10 +435,10 @@ class SmartParkingApp:
             self.load_video()
         elif action == ACTION_CAMERA_1:
             self.source_menu_open = False
-            self.set_source(1)
+            self.set_source(LOCAL_WEBCAM_INDEX)
         elif action == ACTION_CAMERA_2:
             self.source_menu_open = False
-            self.set_source(2)
+            self.set_source(DEFAULT_USB_CAMERA_INDEX)
         elif action == ACTION_LENS_CORRECTION:
             self.toggle_lens_correction()
         elif action == ACTION_START:

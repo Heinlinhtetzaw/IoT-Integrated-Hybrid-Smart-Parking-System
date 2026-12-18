@@ -30,7 +30,7 @@ AI mode selects weights from the active source: Camera 1 and Camera 2 use root-l
 
 ## Sources and calibration
 
-The default source is OpenCV webcam index `1`. Numeric sources are opened as cameras; other values are resolved as paths from the working directory, project root, and `data/`. Video files loop automatically.
+The default source is OpenCV webcam index `2`. Camera indexes are machine-specific. Numeric sources are opened as cameras; other values are resolved as paths from the working directory, project root, and `data/`. Video files loop automatically.
 
 Lens correction is disabled by default. When enabled, a matching source profile from `lens_calibration.json` is used; otherwise the correction component falls back to its 120-degree preset. Slot coordinates must be recreated or adjusted after changing source, resolution, mounting geometry, or correction state.
 

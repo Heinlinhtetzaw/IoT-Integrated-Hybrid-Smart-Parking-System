@@ -29,12 +29,14 @@ python -m pip install opencv-python numpy ultralytics
 
 ## Run
 
-The default source is webcam index `1`:
+The default source is webcam index `2` (the USB webcam):
 
 ```powershell
 python main.py
 python main.py --autostart
 ```
+
+In the dashboard source menu, **Camera 1 (Local)** uses OpenCV index `1` and **Camera 2 (USB)** uses index `2`. Camera indexes depend on the machine.
 
 Choose a camera, video file, or model explicitly:
 

@@ -327,8 +327,8 @@ class DashboardRenderer:
         x1, y1, x2 = right - 293, 64, right - 166
         options = (
             (ACTION_LOAD_VIDEO, "LOAD VIDEO"),
-            (ACTION_CAMERA_1, "CAMERA 1"),
-            (ACTION_CAMERA_2, "CAMERA 2"),
+            (ACTION_CAMERA_1, "CAMERA 1 (LOCAL)"),
+            (ACTION_CAMERA_2, "CAMERA 2 (USB)"),
             (ACTION_LENS_CORRECTION, lens_correction_label),
         )
         cv2.rectangle(canvas, (x1, y1), (x2, y1 + len(options) * 31), SURFACE, -1)

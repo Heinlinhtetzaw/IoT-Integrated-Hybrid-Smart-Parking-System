@@ -6,7 +6,7 @@ The application can use a USB webcam as its live parking-camera source. Webcam s
 
 ## Start the application
 
-The configured default is OpenCV webcam index `1`. It was assigned to the Camo virtual camera on the original workstation; camera indexes are device- and machine-specific. A built-in laptop camera is commonly index `0`:
+The configured default is OpenCV webcam index `2` (the USB webcam). Camera indexes are device- and machine-specific. A built-in laptop camera is commonly index `0`:
 
 ```powershell
 python main.py --autostart
@@ -18,15 +18,15 @@ To choose a specific camera, pass its Windows/OpenCV camera index:
 # Built-in camera in a typical two-camera setup
 python main.py --source 0 --autostart
 
-# Camera at the project's default index
-python main.py --source 1 --autostart
+# USB camera at the project's default index
+python main.py --source 2 --autostart
 ```
 
 Without `--autostart`, open the dashboard first and select **Start Camera**. The dashboard displays the active source as `Camera <index>` and records a `Started Camera <index>` event after a successful connection.
 
 ## Switch sources in the dashboard
 
-Click the active source selector in the dashboard header to open its dropdown. Choose **Camera 1** or **Camera 2** to switch directly to that OpenCV camera index, or choose **Load Video** to select a local video file. The file picker opens in the project's `data/` folder by default. The current source is released before the newly selected one opens. Video files loop during monitoring. Cameras use `besttc.pt` for AI mode and loaded videos use `bestvd.pt`; if that source-specific model is absent, the app falls back to `yolov8n.pt`. The model control can switch either source to `yolov8n.pt`.
+Click the active source selector in the dashboard header to open its dropdown. **Camera 1 (Local)** opens the local webcam at OpenCV index `1`; **Camera 2 (USB)** opens the USB webcam at index `2`. Choose **Load Video** to select a local video file. The file picker opens in the project's `data/` folder by default. The current source is released before the newly selected one opens. Video files loop during monitoring. Cameras use `besttc.pt` for AI mode and loaded videos use `bestvd.pt`; if that source-specific model is absent, the app falls back to `yolov8n.pt`. The model control can switch either source to `yolov8n.pt`.
 
 ## How the source is opened
 
@@ -53,7 +53,7 @@ Selecting **Select Slots** temporarily releases the webcam before launching `slo
 ## Troubleshooting
 
 - If `Cannot open webcam index <n>.` appears, close Teams, Zoom, Camera, browsers, or any other application that may hold the device, then retry.
-- If the external webcam is not index `1`, try `--source 0`, `--source 1`, `--source 2`, and so on until the expected feed appears.
+- If the external webcam is not index `2`, try `--source 0`, `--source 1`, `--source 2`, and so on until the expected feed appears.
 - Recreate slots after changing the USB webcam, its mounting angle, or its output resolution.
 - Verify that Windows recognizes the device and that its privacy settings allow desktop applications to access the camera.
 - The process releases the webcam when the dashboard closes (`Q` or `Esc`), when a frame read fails, and before slot selection.

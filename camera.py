@@ -6,7 +6,12 @@ import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(__file__).resolve().parent / "data"
-DEFAULT_USB_CAMERA_INDEX = 1
+DEFAULT_USB_CAMERA_INDEX = 2
+LOCAL_WEBCAM_INDEX = 1
+CAMERA_SOURCE_LABELS = {
+    LOCAL_WEBCAM_INDEX: "Camera 1 (Local)",
+    DEFAULT_USB_CAMERA_INDEX: "Camera 2 (USB)",
+}
 CAMERA_BACKENDS = (
     ("MSMF", cv2.CAP_MSMF),
     ("DirectShow", cv2.CAP_DSHOW),
@@ -40,9 +45,13 @@ class CameraSource:
         self,
         source=DEFAULT_USB_CAMERA_INDEX,
         loop_video=True,
+        width=1280,
+        height=720,
     ):
         self.source = parse_source(source)
         self.loop_video = loop_video
+        self.width = int(width)
+        self.height = int(height)
         self.capture = None
         self.backend_name = ""
         self.last_error = ""
@@ -59,7 +68,7 @@ class CameraSource:
     @property
     def label(self):
         if self.is_webcam:
-            return f"Camera {self.source}"
+            return CAMERA_SOURCE_LABELS.get(self.source, f"Camera {self.source}")
         return Path(self.source).name
 
     def open(self):
@@ -73,8 +82,8 @@ class CameraSource:
                     capture.release()
                     continue
 
-                capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-                capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+                capture.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
+                capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
                 frame = self._read_first_frame(capture)
                 if frame is not None:
                     self.capture = capture
